@@ -7,14 +7,16 @@
 
 use curve25519_dalek::montgomery::MontgomeryPoint;
 use ed25519_dalek::SigningKey as EdSigningKey;
+use fips204::traits::{SerDes as DsaSerDes, Signer as DsaSigner, Verifier as DsaVerifier};
+use fips205::traits::{SerDes as SlhSerDes, Signer as SlhSigner, Verifier as SlhVerifier};
 use k256::ecdsa::SigningKey as Secp256k1SigningKey;
 use k256::elliptic_curve::sec1::ToSec1Point as _;
 use ml_kem::array::Array;
 use ml_kem::kem::{Decapsulate as _, Encapsulate as _, TryKeyInit as _};
-use ml_kem::{DecapsulationKey, EncapsulationKey, ExpandedKeyEncoding, MlKem1024, MlKem512, MlKem768};
+use ml_kem::{
+    DecapsulationKey, EncapsulationKey, ExpandedKeyEncoding, MlKem1024, MlKem512, MlKem768,
+};
 use zeroize::Zeroizing;
-use fips204::traits::{SerDes as DsaSerDes, Signer as DsaSigner, Verifier as DsaVerifier};
-use fips205::traits::{SerDes as SlhSerDes, Signer as SlhSigner, Verifier as SlhVerifier};
 
 use crate::core::error::{MajikKeyError, MajikKeyResult};
 use crate::core::keys::key_id::KeyId;
@@ -79,13 +81,11 @@ fn validate_secp256k1(public: &[u8], private: &[u8]) -> bool {
 macro_rules! validate_ml_kem {
     ($fn_name:ident, $parameter_set:ty) => {
         fn $fn_name(public: &[u8], private: &[u8]) -> bool {
-            let Ok(encapsulation_key) =
-                EncapsulationKey::<$parameter_set>::new_from_slice(public)
+            let Ok(encapsulation_key) = EncapsulationKey::<$parameter_set>::new_from_slice(public)
             else {
                 return false;
             };
-            type Encoded =
-                <DecapsulationKey<$parameter_set> as ExpandedKeyEncoding>::EncodedSize;
+            type Encoded = <DecapsulationKey<$parameter_set> as ExpandedKeyEncoding>::EncodedSize;
             let Ok(expanded) = Array::<u8, Encoded>::try_from(private) else {
                 return false;
             };
@@ -150,9 +150,7 @@ macro_rules! validate_slh_dsa {
             let Ok(private_key) = alg::PrivateKey::try_from_bytes(private_bytes) else {
                 return false;
             };
-            let Ok(signature) =
-                private_key.try_sign(VALIDATION_MESSAGE, b"", false)
-            else {
+            let Ok(signature) = private_key.try_sign(VALIDATION_MESSAGE, b"", false) else {
                 return false;
             };
             public_key.verify(VALIDATION_MESSAGE, &signature, b"")
@@ -219,7 +217,10 @@ pub(crate) fn validate_keypair(
     if let Some(raw_id) = requested_id {
         let definition = get_algorithm(raw_id)
             .ok_or_else(|| MajikKeyError::msg(format!("Unknown keypair namespace \"{raw_id}\"")))?;
-        if matches!(definition.status, KeyStatus::Reserved | KeyStatus::Unsupported) {
+        if matches!(
+            definition.status,
+            KeyStatus::Reserved | KeyStatus::Unsupported
+        ) {
             return Err(MajikKeyError::msg(format!(
                 "Keypair namespace \"{raw_id}\" is not supported: {}",
                 definition.note.as_deref().unwrap_or("")

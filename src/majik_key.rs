@@ -36,8 +36,8 @@ use crate::core::error::{MajikKeyError, MajikKeyResult};
 use crate::core::keys::key_id::{KeyFamily, KeyId, CORE_KEYS};
 use crate::core::keys::key_impls::derive_keys;
 use crate::core::keys::key_store::{KeySlot, KeyStore, LegacyKeyJson, VaultKeys};
-use crate::core::keys::keypair_handle::{KeyInfo, MajikKeypair};
 use crate::core::keys::keypair_handle::MajikKeypairInput;
+use crate::core::keys::keypair_handle::{KeyInfo, MajikKeypair};
 use crate::core::keys::registry::{
     algorithm, enableable_key_ids, known_key_ids, resolve_requested_keys,
 };
@@ -841,8 +841,7 @@ impl MajikKey {
             .slot(KeyId::X25519)
             .and_then(|slot| slot.encrypted_secret_key.as_ref())
             .ok_or_else(|| MajikKeyError::msg("Account has no encrypted X25519 key"))?;
-        let verified_secret =
-            KeyStore::open(&aes_key, x_blob, "classic:x25519 secret key")?;
+        let verified_secret = KeyStore::open(&aes_key, x_blob, "classic:x25519 secret key")?;
         drop(verified_secret);
 
         let public_key = imported.public()?;

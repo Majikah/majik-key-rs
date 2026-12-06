@@ -115,19 +115,14 @@ where
     Vec::<u8>::deserialize(deserializer).map(Zeroizing::new)
 }
 
-fn serialize_secret_string<S>(
-    value: &Zeroizing<String>,
-    serializer: S,
-) -> Result<S::Ok, S::Error>
+fn serialize_secret_string<S>(value: &Zeroizing<String>, serializer: S) -> Result<S::Ok, S::Error>
 where
     S: Serializer,
 {
     value.as_str().serialize(serializer)
 }
 
-fn deserialize_secret_string<'de, D>(
-    deserializer: D,
-) -> Result<Zeroizing<String>, D::Error>
+fn deserialize_secret_string<'de, D>(deserializer: D) -> Result<Zeroizing<String>, D::Error>
 where
     D: Deserializer<'de>,
 {
@@ -172,7 +167,6 @@ pub struct MajikKeypairJsonInput {
     pub public: MajikKeypairBytesInput,
     pub private: MajikKeypairBytesInput,
 }
-
 
 impl From<MajikKeypairJson> for MajikKeypairJsonInput {
     fn from(value: MajikKeypairJson) -> Self {

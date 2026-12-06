@@ -10,21 +10,19 @@ use zeroize::Zeroizing;
 
 use crate::core::error::{MajikKeyError, MajikKeyResult};
 use crate::core::keys::key_id::{KeyFamily, KeyId};
+use crate::core::keys::keypair_cbor;
+use crate::core::keys::keypair_types::{
+    MajikKeypairBase64Json, MajikKeypairBytesInput, MajikKeypairJson, MajikKeypairJsonInput,
+};
+use crate::core::keys::keypair_validator::validate_keypair_material;
 use crate::core::keys::registry::algorithm;
 use crate::core::keys::types::{KeyKind, KeyPurpose, KeyStatus};
 use crate::core::types::SecretBytes;
 use crate::core::utils::array_to_base64;
-use crate::core::keys::keypair_cbor;
-use crate::core::keys::keypair_types::{
-    MajikKeypairBase64Json, MajikKeypairBytesInput, MajikKeypairJson,
-    MajikKeypairJsonInput,
-};
-use crate::core::keys::keypair_validator::validate_keypair_material;
 use crate::majik_key::MajikKey;
 
 pub use crate::core::keys::keypair_types::{
-    MajikKeypairBase64Json as MajikKeypairBase64JSON,
-    MajikKeypairJson as MajikKeypairJSON,
+    MajikKeypairBase64Json as MajikKeypairBase64JSON, MajikKeypairJson as MajikKeypairJSON,
     MajikKeypairJsonInput as MajikKeypairJSONInput,
 };
 
@@ -95,9 +93,7 @@ impl<'a> MajikKeypair<'a> {
     pub fn private(&self) -> MajikKeyResult<SecretBytes> {
         match &self.source {
             KeypairSource::Account(key) => key.get_private_key(self.id),
-            KeypairSource::Standalone { private, .. } => {
-                Ok(Zeroizing::new(private.to_vec()))
-            }
+            KeypairSource::Standalone { private, .. } => Ok(Zeroizing::new(private.to_vec())),
         }
     }
 

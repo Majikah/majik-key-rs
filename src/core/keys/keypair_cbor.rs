@@ -17,7 +17,9 @@ pub(crate) struct DecodedKeypairCbor {
 
 fn push_len(out: &mut Vec<u8>, major: u8, len: usize) -> MajikKeyResult<()> {
     if len > u32::MAX as usize {
-        return Err(MajikKeyError::msg("Standalone keypair CBOR value is too large"));
+        return Err(MajikKeyError::msg(
+            "Standalone keypair CBOR value is too large",
+        ));
     }
     if len < 24 {
         out.push((major << 5) | len as u8);
@@ -48,11 +50,7 @@ fn push_bytes(out: &mut Vec<u8>, value: &[u8]) -> MajikKeyResult<()> {
 
 /// Encode a deterministic three-entry keypair CBOR map.
 /// The returned buffer contains plaintext private key material.
-pub(crate) fn encode(
-    id: &str,
-    public: &[u8],
-    private: &[u8],
-) -> MajikKeyResult<SecretBytes> {
+pub(crate) fn encode(id: &str, public: &[u8], private: &[u8]) -> MajikKeyResult<SecretBytes> {
     let mut out = Vec::with_capacity(id.len() + public.len() + private.len() + 32);
     push_len(&mut out, 5, 3)?;
     // Canonical CBOR ordering by encoded key length, then bytewise.
@@ -97,7 +95,9 @@ impl<'a> Reader<'a> {
         let major = first >> 5;
         let additional = first & 0x1f;
         if major != expected_major {
-            return Err(MajikKeyError::msg("Invalid standalone keypair CBOR value type"));
+            return Err(MajikKeyError::msg(
+                "Invalid standalone keypair CBOR value type",
+            ));
         }
 
         let len = match additional {
@@ -105,7 +105,9 @@ impl<'a> Reader<'a> {
             24 => {
                 let n = self.read_byte()? as usize;
                 if n < 24 {
-                    return Err(MajikKeyError::msg("Non-canonical standalone keypair CBOR length"));
+                    return Err(MajikKeyError::msg(
+                        "Non-canonical standalone keypair CBOR length",
+                    ));
                 }
                 n
             }
@@ -113,7 +115,9 @@ impl<'a> Reader<'a> {
                 let b: [u8; 2] = self.read_exact(2)?.try_into().expect("length checked");
                 let n = u16::from_be_bytes(b) as usize;
                 if n <= u8::MAX as usize {
-                    return Err(MajikKeyError::msg("Non-canonical standalone keypair CBOR length"));
+                    return Err(MajikKeyError::msg(
+                        "Non-canonical standalone keypair CBOR length",
+                    ));
                 }
                 n
             }
@@ -121,7 +125,9 @@ impl<'a> Reader<'a> {
                 let b: [u8; 4] = self.read_exact(4)?.try_into().expect("length checked");
                 let n = u32::from_be_bytes(b) as usize;
                 if n <= u16::MAX as usize {
-                    return Err(MajikKeyError::msg("Non-canonical standalone keypair CBOR length"));
+                    return Err(MajikKeyError::msg(
+                        "Non-canonical standalone keypair CBOR length",
+                    ));
                 }
                 n
             }
@@ -149,7 +155,9 @@ impl<'a> Reader<'a> {
 
 pub(crate) fn decode(bytes: &[u8]) -> MajikKeyResult<DecodedKeypairCbor> {
     if bytes.is_empty() {
-        return Err(MajikKeyError::msg("Standalone keypair CBOR must not be empty"));
+        return Err(MajikKeyError::msg(
+            "Standalone keypair CBOR must not be empty",
+        ));
     }
 
     let mut reader = Reader::new(bytes);
@@ -185,7 +193,9 @@ pub(crate) fn decode(bytes: &[u8]) -> MajikKeyResult<DecodedKeypairCbor> {
     }
 
     if reader.remaining() != 0 {
-        return Err(MajikKeyError::msg("Trailing data after standalone keypair CBOR"));
+        return Err(MajikKeyError::msg(
+            "Trailing data after standalone keypair CBOR",
+        ));
     }
 
     let public = public.ok_or_else(|| {
@@ -194,5 +204,9 @@ pub(crate) fn decode(bytes: &[u8]) -> MajikKeyResult<DecodedKeypairCbor> {
     let private = private.ok_or_else(|| {
         MajikKeyError::msg("Standalone keypair CBOR is missing private key material")
     })?;
-    Ok(DecodedKeypairCbor { id, public, private })
+    Ok(DecodedKeypairCbor {
+        id,
+        public,
+        private,
+    })
 }

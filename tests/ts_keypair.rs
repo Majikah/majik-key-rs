@@ -68,11 +68,14 @@ fn standalone_pair_json_base64_cbor_and_namespace_validation() {
     assert_eq!(direct.id, KeyId::MlDsa65);
     assert_eq!(restored.id, KeyId::MlDsa65);
     assert_eq!(restored.public().unwrap(), json.public);
-    assert_eq!(restored.private().unwrap().as_slice(), json.private.as_slice());
+    assert_eq!(
+        restored.private().unwrap().as_slice(),
+        json.private.as_slice()
+    );
 
     // Namespace inference works only where the raw pair is unambiguous.
-    let inferred = MajikKeypair::from_json_value(&no_id(serde_json::to_value(&json).unwrap()))
-        .unwrap();
+    let inferred =
+        MajikKeypair::from_json_value(&no_id(serde_json::to_value(&json).unwrap())).unwrap();
     assert_eq!(inferred.id, KeyId::MlDsa65);
 
     // Base64 JSON is the other TS wire representation.
@@ -84,7 +87,10 @@ fn standalone_pair_json_base64_cbor_and_namespace_validation() {
     assert_eq!(direct_base64.id, KeyId::MlDsa65);
     assert_eq!(base64_restored.id, KeyId::MlDsa65);
     assert_eq!(base64_restored.public().unwrap(), json.public);
-    assert_eq!(base64_restored.private().unwrap().as_slice(), json.private.as_slice());
+    assert_eq!(
+        base64_restored.private().unwrap().as_slice(),
+        json.private.as_slice()
+    );
 
     // CBOR is one deterministic map with byte-string key material.
     let cbor = pair.to_cbor().unwrap();
@@ -92,7 +98,10 @@ fn standalone_pair_json_base64_cbor_and_namespace_validation() {
     let cbor_restored = MajikKeypair::from_cbor(&cbor).unwrap();
     assert_eq!(cbor_restored.id, KeyId::MlDsa65);
     assert_eq!(cbor_restored.public().unwrap(), json.public);
-    assert_eq!(cbor_restored.private().unwrap().as_slice(), json.private.as_slice());
+    assert_eq!(
+        cbor_restored.private().unwrap().as_slice(),
+        json.private.as_slice()
+    );
 
     let inferred_cbor = idless_cbor(&json.public, &json.private);
     assert_eq!(
@@ -116,9 +125,7 @@ fn standalone_pair_json_base64_cbor_and_namespace_validation() {
 
     // Corrupt public material is rejected even when the namespace id is present.
     let mut tampered = serde_json::to_value(&json).unwrap();
-    tampered["public"][0] = Value::from(
-        tampered["public"][0].as_u64().unwrap() ^ 0xff,
-    );
+    tampered["public"][0] = Value::from(tampered["public"][0].as_u64().unwrap() ^ 0xff);
     assert!(MajikKeypair::from_json_value(&tampered).is_err());
 
     // Unsupported/reserved ids do not gain support through import.
@@ -157,11 +164,16 @@ fn add_keypair_accepts_json_cbor_and_handles_and_preserves_lock_state() {
         .to_json_base64()
         .unwrap();
     let before = target.available_keys(None);
-    assert!(target.add_keypair(&dsa65, "WrongDestinationPassphrase123!").is_err());
+    assert!(target
+        .add_keypair(&dsa65, "WrongDestinationPassphrase123!")
+        .is_err());
     assert_eq!(target.available_keys(None), before);
     assert!(target.is_locked());
 
-    assert_eq!(target.add_keypair(&dsa65, PASSPHRASE).unwrap(), KeyId::MlDsa65);
+    assert_eq!(
+        target.add_keypair(&dsa65, PASSPHRASE).unwrap(),
+        KeyId::MlDsa65
+    );
     assert!(target.is_locked());
 
     let kem_cbor = source
@@ -176,9 +188,9 @@ fn add_keypair_accepts_json_cbor_and_handles_and_preserves_lock_state() {
     assert!(target.is_locked());
 
     // No account JSON change: newly imported secrets are stored encrypted.
-    let safe_json = serde_json::to_string(&target.to_json_with(&MajikKeyToJsonOptions {
-        legacy: false,
-    })).unwrap();
+    let safe_json =
+        serde_json::to_string(&target.to_json_with(&MajikKeyToJsonOptions { legacy: false }))
+            .unwrap();
     let imported_secret = source.get_private_key(KeyId::MlDsa65).unwrap();
     assert!(!safe_json.contains(&B64.encode(&*imported_secret)));
 
@@ -194,7 +206,10 @@ fn add_keypair_accepts_json_cbor_and_handles_and_preserves_lock_state() {
 
     // The unlocked destination stays unlocked after importing a borrowed handle.
     let dsa44 = source.get_keypair(KeyId::MlDsa44).unwrap();
-    assert_eq!(target.add_keypair(&dsa44, PASSPHRASE).unwrap(), KeyId::MlDsa44);
+    assert_eq!(
+        target.add_keypair(&dsa44, PASSPHRASE).unwrap(),
+        KeyId::MlDsa44
+    );
     assert!(target.is_unlocked());
     assert!(target.add_keypair(&dsa44, PASSPHRASE).is_err()); // duplicate id
 
