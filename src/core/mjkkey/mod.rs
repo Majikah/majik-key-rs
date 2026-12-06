@@ -11,7 +11,7 @@ pub use types::*;
 use crate::core::error::{MajikKeyError, MajikKeyResult};
 use crate::core::types::MajikKeyJson;
 
-use cbor::{decode_cbor, encode_cbor, CborValue};
+use cbor::{decode_cbor, encode_cbor};
 use cbor_wire::{cbor_to_majik_key_json, majik_key_json_to_cbor};
 
 /// A validated, portable .mjkkey binary artifact.

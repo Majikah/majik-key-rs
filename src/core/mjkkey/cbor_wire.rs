@@ -638,12 +638,13 @@ fn backup_cbor_to_payload(value: &CborValue) -> MajikKeyResult<MJKKEYBackup> {
         .iter()
         .find(|(key, _)| key == "backupSaltVersion")
         .map(|(_, value)| {
-            Ok(checked_integer(
+            checked_integer(
                 cbor_uint(value, "backup.backupSaltVersion")?,
                 "backup.backupSaltVersion",
                 1,
                 2,
-            )? as u8)
+            )
+            .map(|version| version as u8)
         })
         .transpose()?;
 
