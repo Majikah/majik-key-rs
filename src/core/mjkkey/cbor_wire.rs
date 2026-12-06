@@ -9,9 +9,9 @@ use crate::core::keys::types::{KeyDerivation, KeyEntryJson};
 use crate::core::types::MajikKeyJson;
 use crate::core::utils::{array_to_base64, base64_to_uint8array, utf8_to_base64};
 
+use super::cbor::CborValue;
 use super::constants::*;
 use super::types::{MJKKEYBackup, MJKKEYDerivation, MJKKEYKeyEntry, MJKKEYPayload};
-use super::cbor::CborValue;
 
 type CborMap = Vec<(String, CborValue)>;
 
@@ -139,7 +139,13 @@ fn json_string<'a>(value: &'a JsonValue, field: &str, label: &str) -> MajikKeyRe
         .ok_or_else(|| invalid(&format!("{label}.{field}"), "must be a string"))
 }
 
-fn json_integer(value: &JsonValue, field: &str, label: &str, min: u8, max: u8) -> MajikKeyResult<u8> {
+fn json_integer(
+    value: &JsonValue,
+    field: &str,
+    label: &str,
+    min: u8,
+    max: u8,
+) -> MajikKeyResult<u8> {
     let number = value
         .as_u64()
         .ok_or_else(|| invalid(&format!("{label}.{field}"), "must be an unsigned integer"))?;
@@ -154,11 +160,11 @@ fn json_integer(value: &JsonValue, field: &str, label: &str, min: u8, max: u8) -
 
 fn backup_json_to_cbor(backup_b64: &str) -> MajikKeyResult<MJKKEYBackup> {
     let backup_bytes = decode_base64(backup_b64, "backup", None, 64 * 1024)?;
-    let backup_text = String::from_utf8(backup_bytes).map_err(|e| {
-        MajikKeyError::with_cause("backup is not valid UTF-8 JSON", e)
+    let backup_text = String::from_utf8(backup_bytes)
+        .map_err(|e| MajikKeyError::with_cause("backup is not valid UTF-8 JSON", e))?;
+    let parsed: JsonValue = serde_json::from_str(&backup_text).map_err(|e| {
+        MajikKeyError::with_cause("backup is not a valid encoded mnemonic backup", e)
     })?;
-    let parsed: JsonValue = serde_json::from_str(&backup_text)
-        .map_err(|e| MajikKeyError::with_cause("backup is not a valid encoded mnemonic backup", e))?;
     let object = parsed
         .as_object()
         .ok_or_else(|| invalid("backup", "must decode to a JSON object"))?;
@@ -196,7 +202,9 @@ fn backup_json_to_cbor(backup_b64: &str) -> MajikKeyResult<MJKKEYBackup> {
 
     let iv = decode_base64(
         json_string(
-            object.get("iv").ok_or_else(|| invalid("backup.iv", "is required"))?,
+            object
+                .get("iv")
+                .ok_or_else(|| invalid("backup.iv", "is required"))?,
             "iv",
             "backup",
         )?,
@@ -298,19 +306,24 @@ fn backup_cbor_to_json(backup: &MJKKEYBackup) -> MajikKeyResult<String> {
     Ok(utf8_to_base64(&text))
 }
 
-fn key_entry_json_to_payload(
-    entry: &KeyEntryJson,
-    index: usize,
-) -> MajikKeyResult<MJKKEYKeyEntry> {
+fn key_entry_json_to_payload(entry: &KeyEntryJson, index: usize) -> MajikKeyResult<MJKKEYKeyEntry> {
     let label = format!("keys[{index}]");
     if !entry.extra.is_empty() {
         return Err(invalid(&label, "contains an unsupported field"));
     }
     if !entry.derivation.extra.is_empty() {
-        return Err(invalid(&format!("{label}.derivation"), "contains an unsupported field"));
+        return Err(invalid(
+            &format!("{label}.derivation"),
+            "contains an unsupported field",
+        ));
     }
 
-    let id = checked_string(&entry.id, &format!("{label}.id"), MAX_MJKKEY_KEY_ID_CHARS, false)?;
+    let id = checked_string(
+        &entry.id,
+        &format!("{label}.id"),
+        MAX_MJKKEY_KEY_ID_CHARS,
+        false,
+    )?;
     let public_key = decode_base64(
         &entry.public_key,
         &format!("{label}.publicKey"),
@@ -391,8 +404,14 @@ fn key_entry_json_to_payload(
 
 fn key_entry_payload_to_cbor(entry: &MJKKEYKeyEntry) -> CborValue {
     let mut derivation = vec![
-        ("scheme".into(), CborValue::Text(entry.derivation.scheme.clone())),
-        ("version".into(), CborValue::UInt(entry.derivation.version as u64)),
+        (
+            "scheme".into(),
+            CborValue::Text(entry.derivation.scheme.clone()),
+        ),
+        (
+            "version".into(),
+            CborValue::UInt(entry.derivation.version as u64),
+        ),
     ];
     if let Some(value) = &entry.derivation.info {
         derivation.push(("info".into(), CborValue::Text(value.clone())));
@@ -406,14 +425,14 @@ fn key_entry_payload_to_cbor(entry: &MJKKEYKeyEntry) -> CborValue {
 
     let mut fields = vec![
         ("id".into(), CborValue::Text(entry.id.clone())),
-        ("publicKey".into(), CborValue::Bytes(entry.public_key.clone())),
+        (
+            "publicKey".into(),
+            CborValue::Bytes(entry.public_key.clone()),
+        ),
         ("derivation".into(), CborValue::Map(derivation)),
     ];
     if let Some(bytes) = &entry.encrypted_secret_key {
-        fields.push((
-            "encryptedSecretKey".into(),
-            CborValue::Bytes(bytes.clone()),
-        ));
+        fields.push(("encryptedSecretKey".into(), CborValue::Bytes(bytes.clone())));
     }
     if let Some(created_at) = &entry.created_at {
         fields.push(("createdAt".into(), CborValue::Text(created_at.clone())));
@@ -427,7 +446,13 @@ fn key_entry_cbor_to_payload(value: &CborValue, index: usize) -> MajikKeyResult<
     assert_map_keys(
         map,
         &label,
-        &["id", "publicKey", "encryptedSecretKey", "derivation", "createdAt"],
+        &[
+            "id",
+            "publicKey",
+            "encryptedSecretKey",
+            "derivation",
+            "createdAt",
+        ],
     )?;
 
     let id = checked_string(
@@ -540,10 +565,7 @@ fn backup_payload_to_cbor(backup: &MJKKEYBackup) -> CborValue {
         fields.push(("id".into(), CborValue::Bytes(id.clone())));
     }
     if let Some(version) = backup.backup_salt_version {
-        fields.push((
-            "backupSaltVersion".into(),
-            CborValue::UInt(version as u64),
-        ));
+        fields.push(("backupSaltVersion".into(), CborValue::UInt(version as u64)));
     }
     CborValue::Map(fields)
 }
@@ -570,10 +592,7 @@ fn backup_cbor_to_payload(value: &CborValue) -> MajikKeyResult<MJKKEYBackup> {
         .map(|(_, value)| {
             let bytes = cbor_bytes(value, "backup.id")?;
             if bytes.len() != MJKKEY_FINGERPRINT_BYTES {
-                return Err(invalid(
-                    "backup.id",
-                    "must contain exactly 32 bytes",
-                ));
+                return Err(invalid("backup.id", "must contain exactly 32 bytes"));
             }
             Ok(bytes.to_vec())
         })
@@ -591,8 +610,7 @@ fn backup_cbor_to_payload(value: &CborValue) -> MajikKeyResult<MJKKEYBackup> {
             "must be a bounded authenticated CBOR byte string",
         ));
     }
-    let public_key =
-        cbor_bytes(map_get(map, "publicKey", "backup")?, "backup.publicKey")?.to_vec();
+    let public_key = cbor_bytes(map_get(map, "publicKey", "backup")?, "backup.publicKey")?.to_vec();
     if public_key.len() != MJKKEY_X25519_PUBLIC_KEY_BYTES {
         return Err(invalid(
             "backup.publicKey",
@@ -608,7 +626,10 @@ fn backup_cbor_to_payload(value: &CborValue) -> MajikKeyResult<MJKKEYBackup> {
         ));
     }
     let backup_kdf_version = checked_integer(
-        cbor_uint(map_get(map, "backupKdfVersion", "backup")?, "backup.backupKdfVersion")?,
+        cbor_uint(
+            map_get(map, "backupKdfVersion", "backup")?,
+            "backup.backupKdfVersion",
+        )?,
         "backup.backupKdfVersion",
         1,
         2,
@@ -666,13 +687,7 @@ fn payload_to_cbor(payload: &MJKKEYPayload) -> CborValue {
         ),
         (
             "keys".into(),
-            CborValue::Array(
-                payload
-                    .keys
-                    .iter()
-                    .map(key_entry_payload_to_cbor)
-                    .collect(),
-            ),
+            CborValue::Array(payload.keys.iter().map(key_entry_payload_to_cbor).collect()),
         ),
     ])
 }
@@ -707,13 +722,13 @@ fn cbor_to_payload(value: &CborValue) -> MajikKeyResult<MJKKEYPayload> {
     if id.len() != MJKKEY_FINGERPRINT_BYTES {
         return Err(invalid("id", "must be a 32-byte CBOR byte string"));
     }
-    let fingerprint =
-        cbor_bytes(map_get(map, "fingerprint", "MJKKEY payload")?, "fingerprint")?.to_vec();
+    let fingerprint = cbor_bytes(
+        map_get(map, "fingerprint", "MJKKEY payload")?,
+        "fingerprint",
+    )?
+    .to_vec();
     if fingerprint.len() != MJKKEY_FINGERPRINT_BYTES {
-        return Err(invalid(
-            "fingerprint",
-            "must be a 32-byte CBOR byte string",
-        ));
+        return Err(invalid("fingerprint", "must be a 32-byte CBOR byte string"));
     }
     let label = checked_string(
         cbor_text(map_get(map, "label", "MJKKEY payload")?, "label")?,
@@ -748,7 +763,10 @@ fn cbor_to_payload(value: &CborValue) -> MajikKeyResult<MJKKEYPayload> {
         false,
     )?;
     let keys_version = checked_integer(
-        cbor_uint(map_get(map, "keysVersion", "MJKKEY payload")?, "keysVersion")?,
+        cbor_uint(
+            map_get(map, "keysVersion", "MJKKEY payload")?,
+            "keysVersion",
+        )?,
         "keysVersion",
         1,
         1,
@@ -766,7 +784,7 @@ fn cbor_to_payload(value: &CborValue) -> MajikKeyResult<MJKKEYPayload> {
         let entry = key_entry_cbor_to_payload(value, index)?;
         if !seen.insert(entry.id.clone()) {
             return Err(MajikKeyError::msg(format!(
-                "Duplicate key entry \"{}\"" ,
+                "Duplicate key entry \"{}\"",
                 entry.id
             )));
         }
@@ -824,7 +842,10 @@ pub(crate) fn majik_key_json_to_cbor(document: &MajikKeyJson) -> MajikKeyResult<
         ));
     }
     if entries.len() > MAX_MJKKEY_KEYS {
-        return Err(invalid("MajikKey JSON.keys", "contains too many key entries"));
+        return Err(invalid(
+            "MajikKey JSON.keys",
+            "contains too many key entries",
+        ));
     }
 
     // The v1 wire schema has no legacy flattened public-key fields. The
@@ -853,7 +874,10 @@ pub(crate) fn majik_key_json_to_cbor(document: &MajikKeyJson) -> MajikKeyResult<
         ),
     ] {
         if present {
-            return Err(invalid("MajikKey JSON", &format!("contains unsupported field {field}")));
+            return Err(invalid(
+                "MajikKey JSON",
+                &format!("contains unsupported field {field}"),
+            ));
         }
     }
 
@@ -886,7 +910,7 @@ pub(crate) fn majik_key_json_to_cbor(document: &MajikKeyJson) -> MajikKeyResult<
     for entry in &keys {
         if !seen.insert(entry.id.clone()) {
             return Err(MajikKeyError::msg(format!(
-                "Duplicate key entry \"{}\"" ,
+                "Duplicate key entry \"{}\"",
                 entry.id
             )));
         }
@@ -895,7 +919,12 @@ pub(crate) fn majik_key_json_to_cbor(document: &MajikKeyJson) -> MajikKeyResult<
     let x25519 = keys
         .iter()
         .find(|entry| entry.id == "classic:x25519")
-        .ok_or_else(|| invalid("MajikKey JSON.keys", "must contain a classic:x25519 key entry"))?;
+        .ok_or_else(|| {
+            invalid(
+                "MajikKey JSON.keys",
+                "must contain a classic:x25519 key entry",
+            )
+        })?;
     if x25519.public_key.len() != MJKKEY_X25519_PUBLIC_KEY_BYTES {
         return Err(invalid(
             "classic:x25519 public key",
@@ -1002,10 +1031,7 @@ pub(crate) fn cbor_to_majik_key_json(value: &CborValue) -> MajikKeyResult<MajikK
             KeyEntryJson {
                 id: entry.id.clone(),
                 public_key: array_to_base64(&entry.public_key),
-                encrypted_secret_key: entry
-                    .encrypted_secret_key
-                    .as_deref()
-                    .map(array_to_base64),
+                encrypted_secret_key: entry.encrypted_secret_key.as_deref().map(array_to_base64),
                 derivation,
                 created_at: entry.created_at.clone(),
                 extra: JsonMap::new(),

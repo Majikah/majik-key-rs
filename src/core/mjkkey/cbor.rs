@@ -4,10 +4,8 @@
 //! MJKKEY. Map keys are text strings and are sorted by deterministic encoded
 //! key length, then bytewise lexicographic order.
 
+use super::constants::{MAX_MJKKEY_CBOR_DEPTH, MAX_MJKKEY_CBOR_ITEMS, MAX_MJKKEY_PAYLOAD_BYTES};
 use crate::core::error::{MajikKeyError, MajikKeyResult};
-use super::constants::{
-    MAX_MJKKEY_CBOR_DEPTH, MAX_MJKKEY_CBOR_ITEMS, MAX_MJKKEY_PAYLOAD_BYTES,
-};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum CborValue {

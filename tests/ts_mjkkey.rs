@@ -211,15 +211,15 @@ fn export_failure_still_leaves_the_source_account_locked() {
         .as_array_mut()
         .unwrap()
         .push(serde_json::json!({
-        "id": "future:opaque",
-        "publicKey": "AQ==",
-        "encryptedSecretKey": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=",
-        "derivation": {
-            "scheme": "future-v1",
-            "version": 1
-        },
-        "futureField": "preserve-me"
-    }));
+            "id": "future:opaque",
+            "publicKey": "AQ==",
+            "encryptedSecretKey": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=",
+            "derivation": {
+                "scheme": "future-v1",
+                "version": 1
+            },
+            "futureField": "preserve-me"
+        }));
 
     let parsed: MajikKeyJson = serde_json::from_value(json).unwrap();
     let mut future_account = MajikKey::from_json(&parsed).unwrap();

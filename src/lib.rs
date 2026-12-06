@@ -39,8 +39,8 @@ pub use crate::core::keys::keypair_types::{
     MajikKeypairBase64Json, MajikKeypairBytesInput, MajikKeypairJson, MajikKeypairJsonInput,
 };
 pub use crate::core::keys::registry::*;
-pub use crate::core::mjkkey::*;
 pub use crate::core::keys::types::*;
+pub use crate::core::mjkkey::*;
 pub use crate::core::types::*;
 pub use crate::core::validator::*;
 pub use crate::core::web3::{
