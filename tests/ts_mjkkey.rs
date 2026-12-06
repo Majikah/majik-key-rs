@@ -29,7 +29,10 @@ fn secret_snapshot(key: &MajikKey) -> Vec<(KeyId, Vec<u8>)> {
 }
 
 fn contains_bytes(haystack: &[u8], needle: &[u8]) -> bool {
-    !needle.is_empty() && haystack.windows(needle.len()).any(|window| window == needle)
+    !needle.is_empty()
+        && haystack
+            .windows(needle.len())
+            .any(|window| window == needle)
 }
 
 #[test]
@@ -75,10 +78,7 @@ fn binary_export_roundtrips_the_account_and_always_locks() {
     assert_eq!(imported.mnemonic_language(), original.mnemonic_language());
     assert_eq!(imported.kdf_version(), original.kdf_version());
     assert_eq!(imported.backup(), original.backup());
-    assert_eq!(
-        imported.available_keys(None),
-        original.available_keys(None)
-    );
+    assert_eq!(imported.available_keys(None), original.available_keys(None));
 
     assert!(imported.unlock("incorrect passphrase").is_err());
     assert!(imported.is_locked());
@@ -119,7 +119,10 @@ fn raw_bytes_alias_and_media_type_are_stable() {
 
     let bytes = restored.to_mjkkey_bytes().unwrap();
     assert!(restored.is_locked());
-    assert_eq!(MajikKeyMJKKEY::media_type(), "application/vnd.majikah.mjkkey");
+    assert_eq!(
+        MajikKeyMJKKEY::media_type(),
+        "application/vnd.majikah.mjkkey"
+    );
     assert_eq!(MajikKeyMJKKEY::file_extension(), ".mjkkey");
 
     let parsed = MajikKeyMJKKEY::from_bytes(&bytes).unwrap();
@@ -140,7 +143,10 @@ fn supported_binary_fields_use_decoded_raw_bytes() {
     );
     for (before, after) in snapshot.keys.unwrap().iter().zip(roundtrip.keys.unwrap()) {
         assert_eq!(before.id, after.id);
-        assert_eq!(B64.decode(before.public_key.as_bytes()).unwrap(), B64.decode(after.public_key).unwrap());
+        assert_eq!(
+            B64.decode(before.public_key.as_bytes()).unwrap(),
+            B64.decode(after.public_key).unwrap()
+        );
         assert_eq!(before.encrypted_secret_key, after.encrypted_secret_key);
     }
 }
@@ -199,11 +205,12 @@ fn test_container(payload: &[u8]) -> Vec<u8> {
 #[test]
 fn export_failure_still_leaves_the_source_account_locked() {
     let key = create();
-    let mut json = serde_json::to_value(
-        key.to_json_with(&MajikKeyToJsonOptions { legacy: false }),
-    )
-    .unwrap();
-    json["keys"].as_array_mut().unwrap().push(serde_json::json!({
+    let mut json =
+        serde_json::to_value(key.to_json_with(&MajikKeyToJsonOptions { legacy: false })).unwrap();
+    json["keys"]
+        .as_array_mut()
+        .unwrap()
+        .push(serde_json::json!({
         "id": "future:opaque",
         "publicKey": "AQ==",
         "encryptedSecretKey": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=",
