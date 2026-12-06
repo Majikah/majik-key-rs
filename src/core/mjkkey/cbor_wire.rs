@@ -1,6 +1,7 @@
 //! Conversion between MajikKey's legacy JSON-compatible model and the
 //! raw-binary MJKKEY v1 CBOR schema.
 
+use serde::Serialize;
 use serde_json::{Map as JsonMap, Value as JsonValue};
 
 use crate::core::crypto::wordlist::MnemonicLanguage;
@@ -277,32 +278,34 @@ fn backup_json_to_cbor(backup_b64: &str) -> MajikKeyResult<MJKKEYBackup> {
     })
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct MJKKEYBackupJson {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    id: Option<String>,
+    iv: String,
+    ciphertext: String,
+    public_key: String,
+    fingerprint: String,
+    backup_kdf_version: u8,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    backup_salt_version: Option<u8>,
+}
+
 fn backup_cbor_to_json(backup: &MJKKEYBackup) -> MajikKeyResult<String> {
-    let mut object = JsonMap::new();
-    if let Some(id) = &backup.id {
-        object.insert("id".into(), JsonValue::String(array_to_base64(id)));
-    }
-    object.insert("iv".into(), JsonValue::String(array_to_base64(&backup.iv)));
-    object.insert(
-        "ciphertext".into(),
-        JsonValue::String(array_to_base64(&backup.ciphertext)),
-    );
-    object.insert(
-        "publicKey".into(),
-        JsonValue::String(array_to_base64(&backup.public_key)),
-    );
-    object.insert(
-        "fingerprint".into(),
-        JsonValue::String(array_to_base64(&backup.fingerprint)),
-    );
-    object.insert(
-        "backupKdfVersion".into(),
-        JsonValue::from(backup.backup_kdf_version),
-    );
-    if let Some(version) = backup.backup_salt_version {
-        object.insert("backupSaltVersion".into(), JsonValue::from(version));
-    }
-    let text = serde_json::to_string(&JsonValue::Object(object))?;
+    // Keep the same field insertion order as the TypeScript adapter and the
+    // existing BackupBlob serializer. This preserves the encoded backup string
+    // across a MJKKEY round-trip rather than relying on serde_json::Map order.
+    let json = MJKKEYBackupJson {
+        id: backup.id.as_deref().map(array_to_base64),
+        iv: array_to_base64(&backup.iv),
+        ciphertext: array_to_base64(&backup.ciphertext),
+        public_key: array_to_base64(&backup.public_key),
+        fingerprint: array_to_base64(&backup.fingerprint),
+        backup_kdf_version: backup.backup_kdf_version,
+        backup_salt_version: backup.backup_salt_version,
+    };
+    let text = serde_json::to_string(&json)?;
     Ok(utf8_to_base64(&text))
 }
 

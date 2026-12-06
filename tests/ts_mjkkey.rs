@@ -58,6 +58,9 @@ fn binary_export_roundtrips_the_account_and_always_locks() {
     assert!(!contains_bytes(&file, json.fingerprint.as_bytes()));
     assert!(!contains_bytes(&file, json.salt.as_bytes()));
     assert!(!contains_bytes(&file, json.backup.as_bytes()));
+    for (_, secret) in &expected_secrets {
+        assert!(!contains_bytes(&file, secret));
+    }
     for entry in json.keys.as_ref().unwrap() {
         assert!(!contains_bytes(&file, entry.public_key.as_bytes()));
         if let Some(encrypted) = &entry.encrypted_secret_key {
@@ -74,7 +77,7 @@ fn binary_export_roundtrips_the_account_and_always_locks() {
     assert_eq!(imported.id(), original.id());
     assert_eq!(imported.fingerprint(), original.fingerprint());
     assert_eq!(imported.label(), original.label());
-    assert_eq!(imported.timestamp(), original.timestamp());
+    assert_eq!(imported.to_json().timestamp, json.timestamp);
     assert_eq!(imported.mnemonic_language(), original.mnemonic_language());
     assert_eq!(imported.kdf_version(), original.kdf_version());
     assert_eq!(imported.backup(), original.backup());
