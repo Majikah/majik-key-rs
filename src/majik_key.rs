@@ -36,6 +36,7 @@ use crate::core::error::{MajikKeyError, MajikKeyResult};
 use crate::core::keys::key_id::{KeyFamily, KeyId, CORE_KEYS};
 use crate::core::keys::key_impls::derive_keys;
 use crate::core::keys::key_store::{KeySlot, KeyStore, LegacyKeyJson, VaultKeys};
+use crate::core::keys::keypair_handle::MajikKeypairInput;
 use crate::core::keys::keypair_handle::{KeyInfo, MajikKeypair};
 use crate::core::keys::registry::{
     algorithm, enableable_key_ids, known_key_ids, resolve_requested_keys,
@@ -787,6 +788,81 @@ impl MajikKey {
         }
         self.reencrypt_all(passphrase, passphrase)?;
         Ok(self)
+    }
+
+    /// Import one validated standalone keypair into this account.
+    ///
+    /// The destination account passphrase is used to seal the imported private
+    /// key under the existing Argon2id/AES-256-GCM vault. The account's current
+    /// lock state is preserved.
+    ///
+    /// Accepts an account-backed or standalone MajikKeypair, JSON input/DTO,
+    /// JSON Value/string, or CBOR bytes. Account-backed handles enforce that
+    /// their source account is unlocked before their private key can be exported.
+    pub fn add_keypair<'a, 'key: 'a>(
+        &mut self,
+        input: impl Into<MajikKeypairInput<'a, 'key>>,
+        passphrase: &str,
+    ) -> MajikKeyResult<KeyId> {
+        MajikKeyValidator::validate_passphrase(passphrase, "Passphrase")?;
+
+        let imported = input.into().into_standalone()?;
+        let id = imported.id;
+        let definition = algorithm(id);
+
+        if definition.kind != KeyKind::Stored {
+            return Err(MajikKeyError::msg(format!(
+                "\"{id}\" is a derived view and cannot be added as an independent stored keypair"
+            )));
+        }
+        if !definition.implemented || !enableable_key_ids().contains(&id) {
+            return Err(MajikKeyError::msg(format!(
+                "\"{id}\" is not an enabled keypair namespace in this Rust version"
+            )));
+        }
+        if self.store.has(id) {
+            return Err(MajikKeyError::msg(format!(
+                "\"{id}\" already exists on this account"
+            )));
+        }
+        if !self.is_argon2id() {
+            return Err(MajikKeyError::msg(
+                "Account is on the legacy KDF. Call migrate(passphrase) before add_keypair().",
+            ));
+        }
+
+        let salt = base64_to_array_buffer(&self.salt)?;
+        let aes_key = Self::derive_vault_key(passphrase, &salt, KdfVersion::Argon2id)?;
+
+        // Verify the destination passphrase against an existing vault secret
+        // before mutating the key store. The temporary plaintext is zeroized.
+        let x_blob = self
+            .store
+            .slot(KeyId::X25519)
+            .and_then(|slot| slot.encrypted_secret_key.as_ref())
+            .ok_or_else(|| MajikKeyError::msg("Account has no encrypted X25519 key"))?;
+        let verified_secret = KeyStore::open(&aes_key, x_blob, "classic:x25519 secret key")?;
+        drop(verified_secret);
+
+        let public_key = imported.public()?;
+        let private_key = imported.private()?;
+        let encrypted_secret_key = KeyStore::seal(&aes_key, &private_key)?;
+        let was_unlocked = self.is_unlocked();
+
+        self.store.add(KeySlot {
+            id,
+            public_key,
+            encrypted_secret_key: Some(encrypted_secret_key),
+            secret_key: if was_unlocked {
+                Some(Zeroizing::new(private_key.to_vec()))
+            } else {
+                None
+            },
+            derivation: definition.derivation.clone(),
+            created_at: Some(crate::core::utils::now_iso8601()),
+        })?;
+
+        Ok(id)
     }
 
     /// Add keypairs this account doesn't have yet. Requires the original MNEMONIC (new keys
