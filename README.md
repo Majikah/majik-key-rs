@@ -434,6 +434,32 @@ Callers should still follow normal secret-handling rules: do not log secrets, pl
 
 This gives Rust callers a compile-time guarantee that a handle cannot silently retain stale secret material after `lock()`.
 
+### Standalone keypair portability
+
+The borrowed handle can export one algorithm independently of the surrounding account. The exported value is a portable, plaintext keypair; the standalone `MajikKeypair<'static>` owns its buffers and zeroizes its private material when dropped.
+
+```rust
+use majik_key::{KeyId, MajikKeypair};
+
+key.unlock(passphrase)?;
+
+let portable = key.get_keypair(KeyId::MlDsa65)?.to_cbor()?;
+let standalone = MajikKeypair::from_cbor(&portable)?;
+
+// The destination account passphrase is used to encrypt this imported key.
+destination.add_keypair(&standalone, destination_passphrase)?;
+```
+
+The equivalent JSON APIs are `to_json()` (byte arrays), `to_json_base64()` (base64 strings), `from_json()`, `from_json_str()`, and `from_json_value()`. `from_cbor()` accepts a byte slice. These layouts match the TypeScript port's `toJSON()`, `toJSONBase64()`, and `toCBOR()` formats.
+
+An omitted namespace is inferred only when the keypair unambiguously matches one supported algorithm. For example, secp256k1 material cannot distinguish `web3:btc` from `web3:eth`, and an Ed25519-format pair cannot distinguish `classic:ed25519` from the derived `web3:sol` view. These imports must supply an explicit `id`. Every import checks the actual public/private relationship; matching key lengths alone are not accepted.
+
+The Rust port rejects standalone Falcon imports because it does not currently implement the Round-3 Falcon validator used by the TypeScript package. This is intentional: it does not accept opaque Falcon material based only on key sizes. Existing newer/unsupported registry entries continue to be preserved in account JSON as opaque data.
+
+`add_keypair()` accepts a borrowed `MajikKeypair`, JSON input/DTO/value/string, or CBOR bytes. It requires the destination account's current passphrase and an Argon2id account, verifies the passphrase against the existing X25519 ciphertext, encrypts the imported private key using the existing vault format, rejects duplicate IDs and derived views, and preserves the destination account's lock state. It does not require the source mnemonic or change the account JSON format.
+
+**Security:** JSON arrays, base64 JSON and CBOR exports all contain unencrypted private key material. Never log them or store them unencrypted.
+
 ---
 
 ## Backward compatibility & recovery
@@ -723,6 +749,7 @@ The following is the public API exposed by the `MajikKey` implementation. Rust c
 | `update_passphrase(current, new)`     | Re-encrypt every stored secret under a fresh salt and Argon2id.                                        |
 | `migrate(passphrase)`                 | Upgrade a legacy PBKDF2 account to Argon2id without changing the passphrase.                           |
 | `add_keys(ids, mnemonic, passphrase)` | Derive and add missing keys from the original mnemonic.                                                |
+| `add_keypair(pair_or_json_or_cbor, passphrase)` | Validate and add one standalone stored keypair; preserve the account lock state. |
 | `update_label(new_label)`             | Change the human-readable account label.                                                               |
 | `with_auto_lock(operation)`           | Run an operation on an already unlocked account and always lock afterward, even if the closure panics. |
 
@@ -738,6 +765,8 @@ The following is the public API exposed by the `MajikKey` implementation. Rust c
 | `get_public_key(id)`     | Return public key bytes. Works while locked; derived views may require source material. |
 | `get_private_key(id)`    | Return an owned `Zeroizing` secret buffer. Requires an unlocked account.                |
 | `get_keypair(id)`        | Return a borrowed `MajikKeypair<'_>` handle.                                            |
+| `MajikKeypair::to_json()` / `to_json_base64()` / `to_cbor()` | Export one standalone pair. Requires the owning account to be unlocked. |
+| `MajikKeypair::from_json()` / `from_json_str()` / `from_json_value()` / `from_cbor()` | Reconstruct and cryptographically validate a standalone pair. |
 
 ### Serialization and integration
 
@@ -923,6 +952,18 @@ println!("actually added: {added:?}");
 
 The operation is idempotent: existing keys are skipped.
 
+### Standalone keypair import/export
+
+```rust
+use majik_key::{KeyId, MajikKeypair};
+
+key.unlock(passphrase)?;
+let exported = key.get_keypair(KeyId::MlDsa65)?.to_json_base64()?;
+let standalone = MajikKeypair::from_json_str(&serde_json::to_string(&exported)?)?;
+
+destination.add_keypair(&standalone, destination_passphrase)?;
+```
+
 ### 7. Save and restore JSON
 
 Safe storage:
@@ -1051,6 +1092,9 @@ The Rust crate intentionally preserves the Majik Key account model instead of in
 | `getPublicKey(id)`              | `get_public_key(id)`                              |
 | `getPrivateKey(id)`             | `get_private_key(id)`                             |
 | `getKeypair(id)`                | `get_keypair(id)`                                 |
+| `MajikKeypair.toJSON()` / `toJSONBase64()` / `toCBOR()` | `to_json()` / `to_json_base64()` / `to_cbor()` |
+| `MajikKeypair.fromJSON()` / `fromCBOR()` | `from_json()` / `from_json_str()` / `from_json_value()` / `from_cbor()` |
+| `addKeypair(...)` | `add_keypair(...)` |
 | `availableKeys()`               | `available_keys(...)`                             |
 | `listKeys()`                    | `list_keys()`                                     |
 | `hasKey(id)`                    | `has_key(id)`                                     |

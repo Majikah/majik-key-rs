@@ -3,5 +3,8 @@ pub mod key_id;
 pub mod key_impls;
 pub mod key_store;
 pub mod keypair_handle;
+pub mod keypair_types;
+pub(crate) mod keypair_cbor;
+pub(crate) mod keypair_validator;
 pub mod registry;
 pub mod types;
