@@ -1,4 +1,7 @@
 //! Registry-backed cryptographic validation for standalone keypairs.
+// ML-KEM's expanded-key decoder is deprecated upstream, but this expanded
+// secret-key representation is the established TS-compatible vault format.
+#![allow(deprecated)]
 //!
 //! A key length is never treated as proof of an algorithm. Each enabled
 //! namespace is validated using its native public/private relationship:

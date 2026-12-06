@@ -799,7 +799,7 @@ impl MajikKey {
     /// Accepts an account-backed or standalone MajikKeypair, JSON input/DTO,
     /// JSON Value/string, or CBOR bytes. Account-backed handles enforce that
     /// their source account is unlocked before their private key can be exported.
-    pub fn add_keypair<'a, 'key>(
+    pub fn add_keypair<'a, 'key: 'a>(
         &mut self,
         input: impl Into<MajikKeypairInput<'a, 'key>>,
         passphrase: &str,
