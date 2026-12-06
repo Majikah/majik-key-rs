@@ -42,6 +42,7 @@ use crate::core::keys::registry::{
     algorithm, enableable_key_ids, known_key_ids, resolve_requested_keys,
 };
 use crate::core::keys::types::KeyKind;
+use crate::core::mjkkey::MajikKeyMJKKEY;
 use crate::core::types::{
     MajikKeyAddress, MajikKeyDangerousJson, MajikKeyFingerprint, MajikKeyJson, MajikKeyMetadata,
     MnemonicJson, SecretBytes, Web3Metadata, X25519RawKey,
@@ -595,6 +596,15 @@ impl MajikKey {
         })
     }
 
+    /// Parse a complete .mjkkey binary artifact into a locked MajikKey.
+    ///
+    /// Parsing never decrypts or unlocks the account. Call unlock(passphrase)
+    /// explicitly before using any private-key operation.
+    pub fn from_mjkkey(input: &[u8]) -> MajikKeyResult<MajikKey> {
+        let artifact = MajikKeyMJKKEY::from_bytes(input)?;
+        Self::from_json(&artifact.to_json())
+    }
+
     /// Export a fully unlocked MajikKey with all raw private keys.
     /// ⚠️ DANGEROUS — output contains unencrypted private key material.
     pub fn to_dangerous_json(&self) -> MajikKeyResult<MajikKeyDangerousJson> {
@@ -1058,6 +1068,22 @@ impl MajikKey {
     }
 
     // ── SERIALIZATION ────────────────────────────────────────────────────────
+
+    /// Export this account as a complete .mjkkey binary artifact.
+    ///
+    /// Security invariant: lock() is always called before obtaining or
+    /// serializing account data. Only existing AES-256-GCM ciphertext is
+    /// exported. The source account remains locked even if encoding fails.
+    pub fn to_mjkkey(&mut self) -> MajikKeyResult<Vec<u8>> {
+        self.lock();
+        let snapshot = self.to_json_with(&MajikKeyToJsonOptions { legacy: false });
+        MajikKeyMJKKEY::from_json(&snapshot)?.to_bytes()
+    }
+
+    /// Alias emphasizing that the returned value is the complete raw file bytes.
+    pub fn to_mjkkey_bytes(&mut self) -> MajikKeyResult<Vec<u8>> {
+        self.to_mjkkey()
+    }
 
     /// Serialize (safe at rest: only passphrase-encrypted secrets). Writes the registry
     /// (`keys`) AND the pre-registry flat fields for compatibility.
