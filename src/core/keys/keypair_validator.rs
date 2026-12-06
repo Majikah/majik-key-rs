@@ -270,4 +270,3 @@ pub(crate) fn validate_keypair_material(
     let id = validate_keypair(requested_id, &public, &private)?;
     Ok((id, public, private))
 }
-
