@@ -153,7 +153,7 @@ fn supported_binary_fields_use_decoded_raw_bytes() {
 
 #[test]
 fn rejects_malformed_headers_and_cbor_payloads() {
-    let mut truncated = vec![0u8; 8];
+    let truncated = vec![0u8; 8];
     assert!(MajikKeyMJKKEY::from_bytes(&truncated).is_err());
 
     let mut bad_magic = test_container(&[0xf6]);
