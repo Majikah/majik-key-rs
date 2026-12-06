@@ -13,7 +13,6 @@ use ed25519_dalek::SigningKey as EdSigningKey;
 use fips204::traits::{SerDes as DsaSerDes, Signer as DsaSigner, Verifier as DsaVerifier};
 use fips205::traits::{SerDes as SlhSerDes, Signer as SlhSigner, Verifier as SlhVerifier};
 use k256::ecdsa::SigningKey as Secp256k1SigningKey;
-use k256::elliptic_curve::sec1::ToSec1Point as _;
 use ml_kem::array::Array;
 use ml_kem::kem::{Decapsulate as _, Encapsulate as _, TryKeyInit as _};
 use ml_kem::{
@@ -23,7 +22,7 @@ use zeroize::Zeroizing;
 
 use crate::core::error::{MajikKeyError, MajikKeyResult};
 use crate::core::keys::key_id::KeyId;
-use crate::core::keys::registry::{algorithm, enableable_key_ids, get_algorithm};
+use crate::core::keys::registry::{enableable_key_ids, get_algorithm};
 use crate::core::keys::types::KeyStatus;
 
 const VALIDATION_MESSAGE: &[u8] = b"MajikKey standalone keypair validation v1";
