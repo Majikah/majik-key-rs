@@ -45,14 +45,14 @@ bip39 = { version = "3.0.0", features = [
 
 # ── classic curves ──
 ed25519-dalek = "3"
-curve25519-dalek = "5"
+curve25519-dalek = "5.1.0"
 
 # ── symmetric / KDF / hashes ──
 aes-gcm = "0.11.1"
 argon2 = "0.6.0"
 pbkdf2 = "0.13"
 hkdf = "0.13"
-sha2 = "0.11.2"
+sha2 = "0.11.3"
 
 # ── post-quantum ──
 ml-kem = { version = "0.3.4", features = ["getrandom"] }
@@ -73,15 +73,15 @@ unicode-normalization = { version = "0.1.26", optional = true }
 
 # ── plumbing ──
 serde = { version = "1.0.229", features = ["derive"] }
-serde_json = "1.0.154"
+serde_json = "1.0.156"
 base64 = "0.23.1"
 # Contact model (MajikKey::to_contact). `fetch` (reqwest) is only for group-photo URLs, so it stays off here.
 majik-contact = { version = "0.2.0", default-features = false }
 zeroize = { version = "1.9.2", features = ["derive"] }
 getrandom = "0.4.3"
-jiff = "1.0.3"
+jiff = "1.1.0"
 thiserror = "2.0.21"
-zip = { version = "9.8.2", default-features = false, features = ["deflate"] }
+zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
 
 # Hidden prompts: a small termios reader on Unix (echo is disabled BEFORE the prompt prints,
 # and Ctrl-C is handled so the terminal is never left in no-echo mode); rpassword elsewhere.
