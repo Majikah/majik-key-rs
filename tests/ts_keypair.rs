@@ -137,7 +137,7 @@ fn standalone_pair_json_base64_cbor_and_namespace_validation() {
 #[test]
 fn account_backed_exports_require_unlock_and_keep_borrowed_semantics() {
     let key = create(&[]);
-    let mut locked = MajikKey::from_json(&key.to_json()).unwrap();
+    let locked = MajikKey::from_json(&key.to_json()).unwrap();
     assert!(locked.is_locked());
 
     let pair = locked.get_keypair(KeyId::MlDsa87).unwrap();
