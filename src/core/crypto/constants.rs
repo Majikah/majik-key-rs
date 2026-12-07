@@ -83,7 +83,7 @@ impl KdfVersion {
 
 impl From<u8> for KdfVersion {
     fn from(v: u8) -> Self {
-        Self::from_u8(v)
+        Self::try_from_u8(v).unwrap_or(KdfVersion::Pbkdf2)
     }
 }
 
