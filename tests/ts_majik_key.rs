@@ -356,8 +356,7 @@ fn mnemonic_json_and_backup_restore_identity_and_language() {
         serde_json::from_slice(&B64.decode(&backup).unwrap()).unwrap();
     contradictory_versions["backupKdfVersion"] = 1.into();
     contradictory_versions["backupSaltVersion"] = 2.into();
-    let contradictory_versions =
-        B64.encode(serde_json::to_vec(&contradictory_versions).unwrap());
+    let contradictory_versions = B64.encode(serde_json::to_vec(&contradictory_versions).unwrap());
     assert!(MajikKey::import_from_mnemonic_backup(
         &contradictory_versions,
         MNEMONIC,
