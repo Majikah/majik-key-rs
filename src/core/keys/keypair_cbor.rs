@@ -157,7 +157,9 @@ impl<'a> Reader<'a> {
     fn read_text(&mut self) -> MajikKeyResult<String> {
         let len = self.read_len(3)?;
         if len > MAX_KEYPAIR_ID_BYTES {
-            return Err(MajikKeyError::msg("Standalone keypair CBOR id exceeds the 128-byte limit"));
+            return Err(MajikKeyError::msg(
+                "Standalone keypair CBOR id exceeds the 128-byte limit",
+            ));
         }
         let bytes = self.read_exact(len)?;
         String::from_utf8(bytes.to_vec())
