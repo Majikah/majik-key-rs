@@ -36,7 +36,7 @@ Majik Key is under active development. Until a formal LTS/support policy is publ
 ## Scope
 
 **In scope:**
-- The `@majikah/majik-key` package itself: key derivation, encryption/decryption logic, KDF implementation, serialization formats, and the public API surface.
+- This Rust crate (majik-key): key derivation, encryption/decryption logic, KDF implementation, serialization formats, CLI secret handling, and the public API surface.
 - Misuse-resistant design issues — e.g. an API that makes it easy to accidentally leak key material.
 
 **Out of scope (but still worth reporting responsibly if found):**
@@ -52,13 +52,20 @@ Majik Key is under active development. Until a formal LTS/support policy is publ
 For full detail, see the [README](./README.md). Short version, for anyone triaging a report:
 
 - **Encryption at rest, not hashing.** Private keys (X25519, ML-KEM-768, Ed25519, ML-DSA-87, and the default Bitcoin key) are never stored in plaintext. Each is encrypted with **AES-256-GCM**, using a key derived from the account passphrase via **Argon2id** (64 MB memory / 3 iterations / 4 parallel lanes).
-- **Argon2id implementation.** WASM-accelerated (`hash-wasm`) when available in the runtime, with an automatic fallback to a pure-JS implementation (`@noble/hashes`) if WASM is unavailable or fails at runtime. Output is bit-identical between the two, so this fallback never silently weakens the derived key.
+- **Argon2id implementation.** The Rust port uses the Rust argon2 crate with frozen Argon2id profile parameters. There is no runtime WASM/native fallback path in this crate; derivation is deterministic and covered by shared TypeScript-generated vectors.
 - **Legacy KDF (v1).** Older accounts encrypted with PBKDF2-SHA256 can still be unlocked for backward compatibility. New accounts, and any account whose passphrase is changed, are always encrypted under Argon2id (v2). If you're auditing an account, check `kdfVersion`/`isArgon2id` before assuming the stronger KDF is in use.
 - **Post-quantum posture.** ML-KEM-768 (FIPS-203) and ML-DSA-87 (FIPS-204) are included alongside their classical counterparts (X25519, Ed25519) on every new account. This is a defense-in-depth posture against future quantum attacks on the classical primitives, not a claim that the classical primitives are currently broken.
 - **No network calls during key generation or derivation.** Everything is computed locally, verifiable directly in source.
 - **One Ed25519 keypair, two roles.** The account's X25519 identity/encryption key is derived by converting the same Ed25519 keypair used for message signing (via `ed2curve`), not generated independently. This is an intentional design choice, not a bug — but it means the two roles are not cryptographically independent of each other, only domain-separated by the conversion.
 
 ---
+
+## Rust-Specific Security Invariants
+
+- The cryptographic core is compiled with the Rust forbid(unsafe_code) module attribute; unsafe terminal-mode handling is confined to the optional CLI layer and is not used by key derivation or vault storage.
+- The key store owns its slots and exposes read-only borrows. Secret exports use owned Zeroizing buffers where ownership must cross the API boundary; Rust does not need the TypeScript port's JavaScript private fields or typed-array defensive-copy pattern.
+- Decrypted known keypairs are checked against their stored public keys before unlock, attachment, and reseal are committed. Unknown or unsupported registry entries are retained as bounded opaque data and prevent operations that would require re-encrypting data this version cannot interpret.
+- Falcon compatibility exception: the Rust port can preserve and decrypt TypeScript-created Falcon slots, but does not implement the compatible Round-3 Falcon key format needed to validate their public/private correspondence. Rust cannot derive or add Falcon keypairs. A successful Falcon unlock is not pair-integrity validation.
 
 ## Known Limitations & Honest Caveats
 
