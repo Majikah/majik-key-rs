@@ -84,7 +84,10 @@ impl MajikKeyValidator {
     /// Registry JSON may omit the legacy public-key mirror; the legacy shape
     /// validator below remains responsible for its required-field rules.
     pub fn validate_json_boundary(json: &MajikKeyJson) -> MajikKeyResult<()> {
-        if json.keys_version.is_some_and(|version| version != KEYS_VERSION) {
+        if json
+            .keys_version
+            .is_some_and(|version| version != KEYS_VERSION)
+        {
             return Err(MajikKeyError::msg(format!(
                 "Unsupported key registry schema version; this library supports v{KEYS_VERSION}"
             )));
