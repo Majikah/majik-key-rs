@@ -103,19 +103,16 @@ impl MajikKeyBackup {
         if !codec.is_valid_png(png) {
             return Err(E::InvalidBackupPng("not a recognized MajikByte PNG".into()));
         }
-        let encoded = Zeroizing::new(
-            codec
-                .decode(png)
-                .map_err(|e| E::InvalidBackupPng(format!("could not decode embedded payload ({e})")))?,
-        );
+        let encoded = Zeroizing::new(codec.decode(png).map_err(|e| {
+            E::InvalidBackupPng(format!("could not decode embedded payload ({e})"))
+        })?);
         if encoded.len() > MAX_BACKUP_JSON_BYTES.div_ceil(3) * 4 {
             return Err(E::InvalidBackupPng(
                 "embedded backup payload exceeds the 128 KiB JSON limit".into(),
             ));
         }
         let text = Zeroizing::new(
-            base64_to_utf8(&encoded)
-                .map_err(|e| E::InvalidBackupPng(e.to_string()))?,
+            base64_to_utf8(&encoded).map_err(|e| E::InvalidBackupPng(e.to_string()))?,
         );
         let mut value: Value =
             serde_json::from_str(&text).map_err(|e| E::InvalidBackupPng(e.to_string()))?;
@@ -176,10 +173,11 @@ impl MajikKeyBackup {
             }
             if (compressed_size == 0 && declared_size > 0)
                 || (compressed_size > 0
-                    && declared_size
-                        > compressed_size.saturating_mul(MAX_BACKUP_COMPRESSION_RATIO))
+                    && declared_size > compressed_size.saturating_mul(MAX_BACKUP_COMPRESSION_RATIO))
             {
-                return Err(E::InvalidBackupZip("archive entry exceeds the allowed compression ratio".into()));
+                return Err(E::InvalidBackupZip(
+                    "archive entry exceeds the allowed compression ratio".into(),
+                ));
             }
 
             // The declared ZIP size is not trusted: enforce the same cap while
