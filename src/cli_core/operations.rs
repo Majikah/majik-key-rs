@@ -1,6 +1,7 @@
 //! One function per CLI command. Each takes parsed args, performs the work against
 //! `MajikKey`, and returns a [`CliResult`] (or a [`CliError`]). Mirrors `operations.ts`.
 
+use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use serde_json::Value;
