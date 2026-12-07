@@ -530,7 +530,11 @@ mod security_validation_tests {
         MontgomeryPoint(basepoint).mul_clamped(*secret).to_bytes().to_vec()
     }
 
-    fn x25519_slot(public_key: Vec<u8>, secret_key: &[u8; 32], vault_key: &[u8; 32]) -> KeySlot {
+    fn x25519_slot(
+        public_key: Vec<u8>,
+        secret_key: &[u8; 32],
+        vault_key: &[u8; 32],
+    ) -> KeySlot {
         KeySlot {
             id: KeyId::X25519,
             public_key,
@@ -567,9 +571,14 @@ mod security_validation_tests {
             x25519_slot(public_key, &private_key, &vault_key),
         );
 
-        store.unlock(&VaultKeys::uniform(&vault_key)).expect("valid keypair");
+        store
+            .unlock(&VaultKeys::uniform(&vault_key))
+            .expect("valid keypair");
         assert!(store.is_unlocked());
-        assert_eq!(store.peek_secret_key(KeyId::X25519), Some(private_key.as_slice()));
+        assert_eq!(
+            store.peek_secret_key(KeyId::X25519),
+            Some(private_key.as_slice())
+        );
     }
 
     #[test]
