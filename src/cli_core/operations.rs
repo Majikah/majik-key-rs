@@ -399,7 +399,10 @@ pub fn run_import(args: &ImportArgs) -> CliOutcome<CliResult> {
 
     if is_mjkkey {
         let mut key = MajikKey::from_mjkkey(&bytes).map_err(|error| {
-            CliError::new(format!("Could not restore MJKKEY account {:?}: {error}", path))
+            CliError::new(format!(
+                "Could not restore MJKKEY account {:?}: {error}",
+                path
+            ))
         })?;
         let fingerprint = key.fingerprint().to_string();
         let default_name = if args.account_format == "mjkkey" {
@@ -407,7 +410,11 @@ pub fn run_import(args: &ImportArgs) -> CliOutcome<CliResult> {
         } else {
             default_key_file_name(&key, false)
         };
-        let extension = if args.account_format == "mjkkey" { ".mjkkey" } else { ".json" };
+        let extension = if args.account_format == "mjkkey" {
+            ".mjkkey"
+        } else {
+            ".json"
+        };
         let file = resolve_output_path(
             args.new_key.write.output.as_deref(),
             &default_name,
@@ -764,15 +771,13 @@ pub fn run_export(args: &ExportArgs, json: bool) -> CliOutcome<CliResult> {
                 let result = std::io::stdout().write_all(&bytes);
                 bytes.fill(0);
                 result?;
-                return Ok(CliResult::ok("export", "Exported MJKKEY container to stdout.")
-                    .with("format", "application/vnd.majikah.mjkkey")
-                    .with("fingerprint", fingerprint));
+                return Ok(
+                    CliResult::ok("export", "Exported MJKKEY container to stdout.")
+                        .with("format", "application/vnd.majikah.mjkkey")
+                        .with("fingerprint", fingerprint),
+                );
             }
-            let file = resolve_output_path(
-                args.write.output.as_deref(),
-                &default_name,
-                ".mjkkey",
-            );
+            let file = resolve_output_path(args.write.output.as_deref(), &default_name, ".mjkkey");
             let result = write_secure_file(&file, &bytes, args.write.overwrite);
             bytes.fill(0);
             result?;
