@@ -25,7 +25,9 @@ impl MajikKeyValidator {
             return Err(MajikKeyError::msg("Mnemonic must be a non-empty string"));
         }
         if mnemonic.chars().count() > MAX_MNEMONIC_CHARS {
-            return Err(MajikKeyError::msg("Mnemonic exceeds the maximum input length"));
+            return Err(MajikKeyError::msg(
+                "Mnemonic exceeds the maximum input length",
+            ));
         }
         let trimmed = mnemonic.trim();
         if trimmed.is_empty() {
@@ -93,19 +95,42 @@ impl MajikKeyValidator {
 
         bounded(Some(&json.id), MAX_ID_CHARS, "id")?;
         bounded(Some(&json.label), MAX_LABEL_CHARS, "label")?;
-        bounded(Some(&json.public_key), MAX_PUBLIC_KEY_FIELD_CHARS, "publicKey")?;
+        bounded(
+            Some(&json.public_key),
+            MAX_PUBLIC_KEY_FIELD_CHARS,
+            "publicKey",
+        )?;
         bounded(Some(&json.fingerprint), MAX_ID_CHARS, "fingerprint")?;
         bounded(Some(&json.salt), 256, "salt")?;
         bounded(Some(&json.backup), MAX_BACKUP_FIELD_CHARS, "backup")?;
         bounded(Some(&json.timestamp), 64, "timestamp")?;
-        bounded(json.mnemonic_language.map(|language| language.as_str()), 32, "mnemonicLanguage")?;
+        bounded(
+            json.mnemonic_language.map(|language| language.as_str()),
+            32,
+            "mnemonicLanguage",
+        )?;
 
         for (value, field) in [
-            (json.encrypted_private_key.as_deref(), "encryptedPrivateKey"),
-            (json.encrypted_ml_kem_secret_key.as_deref(), "encryptedMlKemSecretKey"),
-            (json.encrypted_ed_secret_key.as_deref(), "encryptedEdSecretKey"),
-            (json.encrypted_ml_dsa_secret_key.as_deref(), "encryptedMlDsaSecretKey"),
-            (json.encrypted_btc_secret_key.as_deref(), "encryptedBtcSecretKey"),
+            (
+                json.encrypted_private_key.as_deref(),
+                "encryptedPrivateKey",
+            ),
+            (
+                json.encrypted_ml_kem_secret_key.as_deref(),
+                "encryptedMlKemSecretKey",
+            ),
+            (
+                json.encrypted_ed_secret_key.as_deref(),
+                "encryptedEdSecretKey",
+            ),
+            (
+                json.encrypted_ml_dsa_secret_key.as_deref(),
+                "encryptedMlDsaSecretKey",
+            ),
+            (
+                json.encrypted_btc_secret_key.as_deref(),
+                "encryptedBtcSecretKey",
+            ),
         ] {
             bounded(value, MAX_ENCRYPTED_FIELD_CHARS, field)?;
         }
@@ -125,18 +150,35 @@ impl MajikKeyValidator {
                 ));
             }
             for (index, entry) in keys.iter().enumerate() {
-                if entry.id.is_empty() || entry.id.chars().count() > MAX_REGISTRY_ID_CHARS
+                if entry.id.is_empty()
+                    || entry.id.chars().count() > MAX_REGISTRY_ID_CHARS
                     || entry.public_key.is_empty()
                     || entry.public_key.chars().count() > MAX_REGISTRY_KEY_FIELD_CHARS
-                    || entry.encrypted_secret_key.as_ref().is_some_and(|value|
-                        value.is_empty() || value.chars().count() > MAX_REGISTRY_KEY_FIELD_CHARS)
+                    || entry.encrypted_secret_key.as_ref().is_some_and(|value| {
+                        value.is_empty() || value.chars().count() > MAX_REGISTRY_KEY_FIELD_CHARS
+                    })
                     || entry.derivation.scheme.is_empty()
                     || entry.derivation.scheme.chars().count() > MAX_DERIVATION_FIELD_CHARS
                     || entry.derivation.version == 0
-                    || entry.derivation.info.as_ref().is_some_and(|v| v.chars().count() > 1024)
-                    || entry.derivation.path.as_ref().is_some_and(|v| v.chars().count() > 1024)
-                    || entry.derivation.note.as_ref().is_some_and(|v| v.chars().count() > 1024)
-                    || entry.created_at.as_ref().is_some_and(|v| v.chars().count() > 64)
+                    || entry
+                        .derivation
+                        .info
+                        .as_ref()
+                        .is_some_and(|v| v.chars().count() > 1024)
+                    || entry
+                        .derivation
+                        .path
+                        .as_ref()
+                        .is_some_and(|v| v.chars().count() > 1024)
+                    || entry
+                        .derivation
+                        .note
+                        .as_ref()
+                        .is_some_and(|v| v.chars().count() > 1024)
+                    || entry
+                        .created_at
+                        .as_ref()
+                        .is_some_and(|v| v.chars().count() > 64)
                     || entry.extra.len() > 32
                 {
                     return Err(MajikKeyError::msg(format!(
