@@ -1584,6 +1584,15 @@ impl MajikKey {
             .transpose()
             .map_err(MajikKeyError::msg)?
             .unwrap_or(KdfVersion::Pbkdf2);
+        if backup_kdf == KdfVersion::Pbkdf2
+            && parsed.backup_salt_version.is_some_and(|version| {
+                version != crate::core::crypto::constants::BackupSaltVersion::LEGACY
+            })
+        {
+            return Err(MajikKeyError::msg(
+                "PBKDF2 backups require the legacy backup salt version",
+            ));
+        }
 
         // Verify the AEAD first, then bind every identity field to the
         // mnemonic-derived account before accepting this recovery artifact.
