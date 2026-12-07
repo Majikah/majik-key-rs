@@ -21,7 +21,7 @@ use zeroize::Zeroizing;
 
 use crate::core::crypto::constants::LEGACY_MAJIK_MNEMONIC_SALT;
 use crate::core::crypto::constants::{
-    backup_salt_for, KdfVersion, BACKUP_SALT_WRITE_VERSION, KEYS_VERSION, SALT_SIZE,
+    try_backup_salt_for, KdfVersion, BACKUP_SALT_WRITE_VERSION, KEYS_VERSION, SALT_SIZE,
 };
 use crate::core::crypto::crypto_provider::{
     aes_gcm_decrypt, aes_gcm_encrypt, derive_key_from_mnemonic, derive_key_from_mnemonic_argon2,
@@ -218,12 +218,18 @@ fn validate_account_identity(
         ));
     }
     let x_public = store.get_public_key(KeyId::X25519)?;
+    if x_public.len() != 32 {
+        return Err(MajikKeyError::InvalidJson(
+            "classic:x25519 public key must be 32 bytes".into(),
+        ));
+    }
     if !public_key_b64.is_empty() && array_to_base64(x_public) != public_key_b64 {
         return Err(MajikKeyError::msg(
             "publicKey does not match the classic:x25519 registry key",
         ));
     }
-    if fingerprint_from_public_raw(x_public) != fingerprint {
+    let expected_fingerprint = fingerprint_from_public_raw(x_public);
+    if !constant_time_eq(expected_fingerprint.as_bytes(), fingerprint.as_bytes()) {
         return Err(MajikKeyError::msg(
             "fingerprint does not match the classic:x25519 public key",
         ));
@@ -1701,12 +1707,7 @@ impl MajikKey {
 
         let key = match kdf {
             KdfVersion::Argon2id => {
-                let salt = backup_salt_for(salt_version).ok_or_else(|| {
-                    MajikKeyError::msg(format!(
-                        "Unsupported mnemonic backup salt version: {}",
-                        salt_version.unwrap_or_default()
-                    ))
-                })?;
+                let salt = try_backup_salt_for(salt_version).map_err(MajikKeyError::msg)?;
                 derive_key_from_mnemonic_argon2(mnemonic, salt.as_bytes())?
             }
             // PBKDF2 backups predate salt versioning: always the legacy salt.
@@ -1726,8 +1727,8 @@ impl MajikKey {
         private_raw: &[u8],
         mnemonic: &str,
     ) -> MajikKeyResult<String> {
-        let salt = backup_salt_for(Some(BACKUP_SALT_WRITE_VERSION))
-            .ok_or_else(|| MajikKeyError::msg("Unsupported backup salt write version"))?;
+        let salt = try_backup_salt_for(Some(BACKUP_SALT_WRITE_VERSION))
+            .map_err(MajikKeyError::msg)?;
         let key = derive_key_from_mnemonic_argon2(mnemonic, salt.as_bytes())?;
         let iv = generate_random_bytes(IV_LENGTH);
         let ciphertext = aes_gcm_encrypt(&key, &iv, private_raw)?;

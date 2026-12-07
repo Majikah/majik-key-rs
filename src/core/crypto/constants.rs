@@ -1,6 +1,6 @@
 //! Port of `core/crypto/constants.ts`.
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 
 // ── Salts ─────────────────────────────────────────────────────────────────────
 // Current names (MajikKey). Used for everything written by this version.
@@ -30,14 +30,21 @@ impl BackupSaltVersion {
 /// created backups readable by them.
 pub const BACKUP_SALT_WRITE_VERSION: u8 = BackupSaltVersion::CURRENT;
 
-/// Resolve an explicitly versioned backup salt. Missing metadata is the
-/// documented legacy format; unknown explicit versions are never downgraded.
-pub fn backup_salt_for(v: Option<u8>) -> Option<&'static str> {
-    match v {
-        None | Some(BackupSaltVersion::LEGACY) => Some(LEGACY_MAJIK_MNEMONIC_SALT),
-        Some(BackupSaltVersion::CURRENT) => Some(MAJIK_MNEMONIC_SALT),
-        Some(_) => None,
+/// Resolve an explicitly versioned backup salt. Only an omitted field is legacy;
+/// unknown explicit versions must never be reinterpreted as an older format.
+pub fn try_backup_salt_for(v: Option<u8>) -> Result<&'static str, &'static str> {
+    match v.unwrap_or(BackupSaltVersion::LEGACY) {
+        BackupSaltVersion::LEGACY => Ok(LEGACY_MAJIK_MNEMONIC_SALT),
+        BackupSaltVersion::CURRENT => Ok(MAJIK_MNEMONIC_SALT),
+        _ => Err("Unsupported backup salt version"),
     }
+}
+
+/// Compatibility wrapper for older callers. New security-sensitive code must
+/// use `try_backup_salt_for` and handle unsupported explicit versions.
+#[deprecated(note = "use try_backup_salt_for to reject unsupported explicit versions")]
+pub fn backup_salt_for(v: Option<u8>) -> &'static str {
+    try_backup_salt_for(v).unwrap_or(LEGACY_MAJIK_MNEMONIC_SALT)
 }
 
 /// ⚠️ FROZEN. Part of the legacy-v1 ML-DSA-87 derivation
@@ -47,8 +54,8 @@ pub const MAJIK_SIGNATURE_SEED: &str = "MajikSignatureSeedDSA";
 
 /// KDF version identifiers, stored alongside every encrypted blob so the
 /// correct derivation function is always used on decryption.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(try_from = "u8", into = "u8")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
+#[serde(into = "u8")]
 #[repr(u8)]
 pub enum KdfVersion {
     /// legacy — read-only support for existing accounts
@@ -57,15 +64,44 @@ pub enum KdfVersion {
     Argon2id = 2,
 }
 
-impl TryFrom<u8> for KdfVersion {
-    type Error = String;
-
-    fn try_from(v: u8) -> Result<Self, Self::Error> {
+impl KdfVersion {
+    pub fn try_from_u8(v: u8) -> Result<Self, &'static str> {
         match v {
-            1 => Ok(Self::Pbkdf2),
-            2 => Ok(Self::Argon2id),
-            _ => Err(format!("Unsupported KDF version: {v}")),
+            1 => Ok(KdfVersion::Pbkdf2),
+            2 => Ok(KdfVersion::Argon2id),
+            _ => Err("Unsupported KDF version"),
         }
+    }
+
+    /// Legacy compatibility conversion. Security-sensitive parsing must use
+    /// `try_from_u8` so unknown values cannot silently select PBKDF2.
+    #[deprecated(note = "use try_from_u8 to reject unsupported versions")]
+    pub fn from_u8(v: u8) -> Self {
+        Self::try_from_u8(v).unwrap_or(KdfVersion::Pbkdf2)
+    }
+}
+
+impl TryFrom<u8> for KdfVersion {
+    type Error = &'static str;
+
+    fn try_from(value: u8) -> Result<Self, Self::Error> {
+        Self::try_from_u8(value)
+    }
+}
+
+impl From<u8> for KdfVersion {
+    fn from(v: u8) -> Self {
+        Self::try_from_u8(v).unwrap_or(KdfVersion::Pbkdf2)
+    }
+}
+
+impl<'de> Deserialize<'de> for KdfVersion {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        let version = u8::deserialize(deserializer)?;
+        Self::try_from_u8(version).map_err(serde::de::Error::custom)
     }
 }
 
@@ -75,7 +111,9 @@ impl From<KdfVersion> for u8 {
     }
 }
 
-/// Argon2id parameters.
+/// Immutable Argon2id profile parameters. The values below are compatibility
+/// commitments: changing any field requires a new persisted KDF profile/version
+/// and migration vectors. Keep each purpose-specific profile separate.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Argon2Params {
     /// memory in KiB
@@ -114,11 +152,65 @@ pub const SALT_SIZE: usize = 32;
 pub const KEYS_VERSION: u32 = 1;
 
 #[cfg(test)]
-mod crypto_agility_profile_tests {
+mod security_version_tests {
     use super::*;
 
     #[test]
-    fn kdf_profiles_are_purpose_specific_and_immutable() {
+    fn kdf_version_dispatch_is_fail_closed() {
+        assert_eq!(KdfVersion::try_from_u8(1), Ok(KdfVersion::Pbkdf2));
+        assert_eq!(KdfVersion::try_from_u8(2), Ok(KdfVersion::Argon2id));
+        for unsupported in [0, 3, 255] {
+            assert!(KdfVersion::try_from_u8(unsupported).is_err());
+        }
+    }
+
+    #[test]
+    fn backup_salt_dispatch_is_fail_closed_and_preserves_legacy_omission() {
+        assert_eq!(try_backup_salt_for(None), Ok(LEGACY_MAJIK_MNEMONIC_SALT));
+        assert_eq!(
+            try_backup_salt_for(Some(BackupSaltVersion::LEGACY)),
+            Ok(LEGACY_MAJIK_MNEMONIC_SALT)
+        );
+        assert_eq!(
+            try_backup_salt_for(Some(BackupSaltVersion::CURRENT)),
+            Ok(MAJIK_MNEMONIC_SALT)
+        );
+        assert!(try_backup_salt_for(Some(3)).is_err());
+        assert!(try_backup_salt_for(Some(255)).is_err());
+    }
+
+    #[test]
+    fn serde_kdf_version_deserialization_rejects_unknown_values() {
+        assert_eq!(
+            serde_json::from_str::<KdfVersion>("1").expect("legacy version"),
+            KdfVersion::Pbkdf2
+        );
+        assert_eq!(
+            serde_json::from_str::<KdfVersion>("2").expect("current version"),
+            KdfVersion::Argon2id
+        );
+        for unsupported in ["0", "3", "255"] {
+            assert!(serde_json::from_str::<KdfVersion>(unsupported).is_err());
+        }
+    }
+
+    #[test]
+    #[test]
+    fn compatibility_conversions_remain_available_but_strict_helpers_fail_closed() {
+        assert_eq!(KdfVersion::try_from_u8(1), Ok(KdfVersion::Pbkdf2));
+        assert_eq!(KdfVersion::try_from_u8(2), Ok(KdfVersion::Argon2id));
+        assert!(KdfVersion::try_from_u8(99).is_err());
+        assert!(try_backup_salt_for(Some(99)).is_err());
+
+        #[allow(deprecated)]
+        {
+            assert_eq!(KdfVersion::from_u8(99), KdfVersion::Pbkdf2);
+            assert_eq!(KdfVersion::from(99u8), KdfVersion::Pbkdf2);
+            assert_eq!(backup_salt_for(Some(99)), LEGACY_MAJIK_MNEMONIC_SALT);
+        }
+    }
+
+    fn kdf_profiles_are_purpose_specific_and_stable() {
         assert_eq!(
             ARGON2_PASSPHRASE_PARAMS,
             Argon2Params {
