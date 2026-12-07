@@ -111,10 +111,7 @@ impl MajikKeyValidator {
         )?;
 
         for (value, field) in [
-            (
-                json.encrypted_private_key.as_deref(),
-                "encryptedPrivateKey",
-            ),
+            (json.encrypted_private_key.as_deref(), "encryptedPrivateKey"),
             (
                 json.encrypted_ml_kem_secret_key.as_deref(),
                 "encryptedMlKemSecretKey",
