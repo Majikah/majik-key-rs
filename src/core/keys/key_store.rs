@@ -23,8 +23,8 @@ use crate::core::crypto::crypto_provider::{
 use crate::core::error::{MajikKeyError, MajikKeyResult};
 use crate::core::keys::key_id::KeyId;
 use crate::core::keys::key_impls::DerivedKeypair;
-use crate::core::keys::registry::{algorithm, enableable_key_ids, known_key_ids};
 use crate::core::keys::keypair_validator::validate_keypair;
+use crate::core::keys::registry::{algorithm, enableable_key_ids, known_key_ids};
 use crate::core::keys::types::{KeyDerivation, KeyEntryJson};
 use crate::core::types::{MajikKeyJson, SecretBytes};
 use crate::core::utils::{array_to_base64, base64_to_uint8array, now_iso8601};
