@@ -172,11 +172,7 @@ pub fn run_status(args: &KeyFileArgs) -> CliOutcome<CliResult> {
     Ok(result)
 }
 
-fn confirm_private_key_export(
-    fingerprint: &str,
-    acknowledged: bool,
-    yes: bool,
-) -> CliOutcome<()> {
+fn confirm_private_key_export(fingerprint: &str, acknowledged: bool, yes: bool) -> CliOutcome<()> {
     if !acknowledged {
         return Err(CliError::usage(
             "Standalone keypair exports contain PLAINTEXT private keys. \
@@ -215,101 +211,111 @@ pub fn run_keypair_export(args: &KeypairExportArgs, json: bool) -> CliOutcome<Cl
         return Err(CliError::usage("--json cannot be combined with --stdout."));
     }
     if args.stdout && args.write.output.is_some() {
-        return Err(CliError::usage("--output cannot be combined with --stdout."));
+        return Err(CliError::usage(
+            "--output cannot be combined with --stdout.",
+        ));
     }
 
     let mut loaded = load_key_file(&args.key)?;
-    let outcome = (|| -> CliOutcome<CliResult> {
-        let ids = parse_key_ids(std::slice::from_ref(&args.id))?;
-        let id = *ids
-            .first()
-            .ok_or_else(|| CliError::usage("Provide a supported keypair identifier."))?;
-        if algorithm(id).kind != KeyKind::Stored {
-            return Err(CliError::usage(
-                "Only independently stored keypairs can be exported. \
-                 Derived views cannot be exported as standalone keypairs.",
-            ));
-        }
-        if !loaded.key.has_key(id) {
-            return Err(CliError::usage(format!(
-                "The account does not contain {id}."
-            )));
-        }
-
-        unlock_key(
-            &mut loaded.key,
-            PassphraseSource::from_flag(args.passphrase.passphrase_stdin),
-        )?;
-        confirm_private_key_export(
-            loaded.key.fingerprint(),
-            args.i_understand_the_risk,
-            args.yes,
-        )?;
-
-        // The live handle is dropped before the account is locked in the outer cleanup.
-        let data = {
-            let pair = loaded.key.get_keypair(id)?;
-            let mut bytes = match args.format.as_str() {
-                "cbor" => pair.to_cbor()?.to_vec(),
-                "json" => serde_json::to_vec_pretty(&pair.to_json()?)?,
-                "base64" => serde_json::to_vec_pretty(&pair.to_json_base64()?)?,
-                _ => {
-                    return Err(CliError::usage(
-                        "Keypair format must be json, base64, or cbor.",
-                    ))
-                }
-            };
-            if args.format != "cbor" {
-                bytes.push(b'\n');
+    let outcome =
+        (|| -> CliOutcome<CliResult> {
+            let ids = parse_key_ids(std::slice::from_ref(&args.id))?;
+            let id = *ids
+                .first()
+                .ok_or_else(|| CliError::usage("Provide a supported keypair identifier."))?;
+            if algorithm(id).kind != KeyKind::Stored {
+                return Err(CliError::usage(
+                    "Only independently stored keypairs can be exported. \
+                     Derived views cannot be exported as standalone keypairs.",
+                ));
             }
-            Zeroizing::new(bytes)
-        };
+            if !loaded.key.has_key(id) {
+                return Err(CliError::usage(format!(
+                    "The account does not contain {id}."
+                )));
+            }
 
-        let extension = if args.format == "cbor" { "cbor" } else { "json" };
-        let default_name = format!(
-            "majik-keypair-{}-{}.{}",
-            slugify(id.as_str(), 48),
-            short_fingerprint(loaded.key.fingerprint(), 8),
-            extension
-        );
+            unlock_key(
+                &mut loaded.key,
+                PassphraseSource::from_flag(args.passphrase.passphrase_stdin),
+            )?;
+            confirm_private_key_export(
+                loaded.key.fingerprint(),
+                args.i_understand_the_risk,
+                args.yes,
+            )?;
 
-        if args.stdout {
-            std::io::stdout().write_all(&data)?;
-            return Ok(CliResult::ok(
-                "keypair export",
-                "Exported standalone keypair to stdout.",
-            )
-            .with("id", id.as_str())
-            .with("format", args.format.as_str())
-            .with("fingerprint", loaded.key.fingerprint())
-            .with(
-                "warning",
-                "The export contains plaintext private key material. Protect it as a secret.",
-            ));
-        }
+            // The live handle is dropped before the account is locked in the outer cleanup.
+            let data = {
+                let pair = loaded.key.get_keypair(id)?;
+                let mut bytes = match args.format.as_str() {
+                    "cbor" => pair.to_cbor()?.to_vec(),
+                    "json" => serde_json::to_vec_pretty(&pair.to_json()?)?,
+                    "base64" => serde_json::to_vec_pretty(&pair.to_json_base64()?)?,
+                    _ => {
+                        return Err(CliError::usage(
+                            "Keypair format must be json, base64, or cbor.",
+                        ))
+                    }
+                };
+                if args.format != "cbor" {
+                    bytes.push(b'\n');
+                }
+                Zeroizing::new(bytes)
+            };
 
-        let file = resolve_output_path(
-            args.write.output.as_deref(),
-            &default_name,
-            if extension == "cbor" { ".cbor" } else { ".json" },
-        );
-        write_secure_file(&file, &data, args.write.overwrite)?;
+            let extension = if args.format == "cbor" {
+                "cbor"
+            } else {
+                "json"
+            };
+            let default_name = format!(
+                "majik-keypair-{}-{}.{}",
+                slugify(id.as_str(), 48),
+                short_fingerprint(loaded.key.fingerprint(), 8),
+                extension
+            );
 
-        Ok(CliResult::ok("keypair export", "Exported standalone keypair.")
-            .with("id", id.as_str())
-            .with("format", args.format.as_str())
-            .with("file", file.display().to_string())
-            .with("fingerprint", loaded.key.fingerprint())
-            .with(
-                "warning",
-                "The export contains plaintext private key material. Protect it as a secret.",
-            ))
-    })();
+            if args.stdout {
+                std::io::stdout().write_all(&data)?;
+                return Ok(CliResult::ok(
+                    "keypair export",
+                    "Exported standalone keypair to stdout.",
+                )
+                .with("id", id.as_str())
+                .with("format", args.format.as_str())
+                .with("fingerprint", loaded.key.fingerprint())
+                .with(
+                    "warning",
+                    "The export contains plaintext private key material. Protect it as a secret.",
+                ));
+            }
+
+            let file = resolve_output_path(
+                args.write.output.as_deref(),
+                &default_name,
+                if extension == "cbor" {
+                    ".cbor"
+                } else {
+                    ".json"
+                },
+            );
+            write_secure_file(&file, &data, args.write.overwrite)?;
+
+            Ok(CliResult::ok("keypair export", "Exported standalone keypair.")
+                .with("id", id.as_str())
+                .with("format", args.format.as_str())
+                .with("file", file.display().to_string())
+                .with("fingerprint", loaded.key.fingerprint())
+                .with(
+                    "warning",
+                    "The export contains plaintext private key material. Protect it as a secret.",
+                ))
+        })();
 
     lock_key(&mut loaded.key);
     outcome
 }
-
 pub fn run_keypair_import(args: &KeypairImportArgs) -> CliOutcome<CliResult> {
     let pair = parse_standalone_keypair(&args.keypair, args.format.as_deref())?;
     let mut loaded = load_key_file(&args.key)?;
@@ -335,11 +341,14 @@ pub fn run_keypair_import(args: &KeypairImportArgs) -> CliOutcome<CliResult> {
     let id: KeyId = loaded.key.add_keypair(&pair, &passphrase)?;
     let file = save_account(&mut loaded, &args.write)?;
 
-    Ok(CliResult::ok("keypair import", "Imported standalone keypair into the account.")
-        .with("id", id.as_str())
-        .with("file", file.display().to_string())
-        .with("migratedToArgon2id", migrated)
-        .with("locked", loaded.key.is_locked()))
+    Ok(CliResult::ok(
+        "keypair import",
+        "Imported standalone keypair into the account.",
+    )
+    .with("id", id.as_str())
+    .with("file", file.display().to_string())
+    .with("migratedToArgon2id", migrated)
+    .with("locked", loaded.key.is_locked()))
 }
 
 pub fn run_keypair_inspect(args: &KeypairFileArgs) -> CliOutcome<CliResult> {
@@ -424,10 +433,8 @@ pub fn run_session(args: &SessionArgs) -> CliOutcome<CliResult> {
                         println!("Account is already unlocked.");
                         continue;
                     }
-                    let passphrase = get_passphrase(
-                        PassphraseSource::env(ENV_PASSPHRASE),
-                        "Passphrase: ",
-                    )?;
+                    let passphrase =
+                        get_passphrase(PassphraseSource::env(ENV_PASSPHRASE), "Passphrase: ")?;
                     loaded.key.unlock(&passphrase)?;
                     println!("Account unlocked in this session.");
                 }
