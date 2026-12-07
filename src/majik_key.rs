@@ -197,6 +197,33 @@ fn constant_time_eq(left: &[u8], right: &[u8]) -> bool {
     difference == 0
 }
 
+/// Validate the persisted identity envelope independently of whether the
+/// account uses the registry or legacy flat JSON representation.
+fn validate_account_identity(
+    store: &KeyStore,
+    public_key_b64: &str,
+    fingerprint: &str,
+    salt_b64: &str,
+) -> MajikKeyResult<()> {
+    let x_slot = store.slot(KeyId::X25519)
+        .ok_or_else(|| MajikKeyError::msg("Account has no X25519 identity key"))?;
+    if x_slot.encrypted_secret_key.as_ref().is_none_or(|blob| blob.len() < IV_LENGTH + 16) {
+        return Err(MajikKeyError::msg("Account has no valid encrypted X25519 secret key"));
+    }
+    let x_public = store.get_public_key(KeyId::X25519)?;
+    if !public_key_b64.is_empty() && array_to_base64(x_public) != public_key_b64 {
+        return Err(MajikKeyError::msg("publicKey does not match the classic:x25519 registry key"));
+    }
+    if fingerprint_from_public_raw(x_public) != fingerprint {
+        return Err(MajikKeyError::msg("fingerprint does not match the classic:x25519 public key"));
+    }
+    let salt = base64_to_uint8array(salt_b64)?;
+    if salt.len() != SALT_SIZE || array_to_base64(&salt) != salt_b64 {
+        return Err(MajikKeyError::msg("Account salt must be canonical base64 encoding of exactly 32 bytes"));
+    }
+    Ok(())
+}
+
 impl MajikKey {
     fn new(init: MajikKeyInit) -> MajikKeyResult<Self> {
         let x_pub: [u8; 32] = init
@@ -570,10 +597,16 @@ impl MajikKey {
                 }
             }
             if let Some(v) = parsed.keys_version {
+                if v == 0 {
+                    return Err(MajikKeyError::msg("Invalid MajikKey JSON: keysVersion must be a positive integer"));
+                }
                 if v > KEYS_VERSION {
                     return Err(MajikKeyError::msg(format!(
                         "This MajikKey JSON uses keys schema v{v}; this library supports up to v{KEYS_VERSION}. Upgrade the library."
                     )));
+                }
+                if v != KEYS_VERSION {
+                    return Err(MajikKeyError::msg(format!("Unsupported MajikKey keys schema version: {v}")));
                 }
             }
             let store = KeyStore::from_entries(keys)?;
@@ -596,10 +629,16 @@ impl MajikKey {
             KeyStore::from_legacy_json(&LegacyKeyJson::from_majik_json(parsed))?
         };
 
+        validate_account_identity(&store, &parsed.public_key, &parsed.fingerprint, &parsed.salt)?;
         let timestamp: Timestamp = parsed
             .timestamp
             .parse()
             .map_err(|_| MajikKeyError::InvalidJson("invalid timestamp".into()))?;
+        let kdf_version = parsed.kdf_version
+            .map(KdfVersion::try_from)
+            .transpose()
+            .map_err(MajikKeyError::msg)?
+            .unwrap_or(KdfVersion::Pbkdf2);
 
         Self::new(MajikKeyInit {
             id: parsed.id.clone(),
@@ -608,7 +647,7 @@ impl MajikKey {
             backup: parsed.backup.clone(),
             label: Some(parsed.label.clone()),
             timestamp,
-            kdf_version: KdfVersion::from_u8(parsed.kdf_version.unwrap_or(1)),
+            kdf_version,
             mnemonic_language: parsed.mnemonic_language.unwrap_or_default(),
             store,
         })
@@ -664,9 +703,13 @@ impl MajikKey {
     /// ⚠️ DANGEROUS — input contains unencrypted private key material. No KDF involved.
     pub fn from_dangerous_json(parsed: &MajikKeyDangerousJson) -> MajikKeyResult<MajikKey> {
         let b = &parsed.base;
+        MajikKeyValidator::validate_json_boundary(b)?;
         if b.id.is_empty()
             || b.fingerprint.is_empty()
             || b.public_key.is_empty()
+            || b.salt.is_empty()
+            || b.backup.is_empty()
+            || b.timestamp.is_empty()
             || parsed.private_key_base64.is_empty()
             || b.ed_public_key.is_none()
             || parsed.ed_secret_key_base64.is_empty()
@@ -680,16 +723,44 @@ impl MajikKey {
             ));
         }
 
+        if let Some(version) = b.keys_version {
+            if version != KEYS_VERSION {
+                return Err(MajikKeyError::msg(format!("Unsupported MajikKey keys schema version: {version}")));
+            }
+        }
+        let kdf_version = b.kdf_version
+            .map(KdfVersion::try_from)
+            .transpose()
+            .map_err(MajikKeyError::msg)?
+            .unwrap_or(KdfVersion::Argon2id);
+        let timestamp: Timestamp = b.timestamp.parse()
+            .map_err(|_| MajikKeyError::InvalidJson("invalid timestamp".into()))?;
+
         let mut store = match &b.keys {
             Some(keys) => KeyStore::from_entries(keys)?,
             None => KeyStore::from_legacy_json(&LegacyKeyJson::from_majik_json(b))?,
         };
+        validate_account_identity(&store, &b.public_key, &b.fingerprint, &b.salt)?;
 
         let mut secrets: BTreeMap<KeyId, SecretBytes> = BTreeMap::new();
         let mut put = |id: KeyId, b64: &str| -> MajikKeyResult<()> {
-            if !b64.is_empty() && store.has(id) {
-                secrets.insert(id, Zeroizing::new(base64_to_uint8array(b64)?));
+            if b64.is_empty() || b64.len() > 128 * 1024 {
+                return Err(MajikKeyError::msg(format!("Invalid dangerous secret material for \"{id}\"")));
             }
+            if !store.has(id) {
+                return Err(MajikKeyError::msg(format!("Dangerous secret supplied for absent key \"{id}\"")));
+            }
+            let decoded = base64_to_uint8array(b64)?;
+            if decoded.is_empty() || array_to_base64(&decoded) != b64 {
+                return Err(MajikKeyError::msg(format!("Non-canonical base64 secret material for \"{id}\"")));
+            }
+            if let Some(previous) = secrets.get(&id) {
+                if !constant_time_eq(previous, &decoded) {
+                    return Err(MajikKeyError::msg(format!("Conflicting dangerous secret fields for \"{id}\"")));
+                }
+                return Ok(());
+            }
+            secrets.insert(id, Zeroizing::new(decoded));
             Ok(())
         };
         put(KeyId::X25519, &parsed.private_key_base64)?;
@@ -700,10 +771,14 @@ impl MajikKey {
             put(KeyId::Btc, btc)?;
         }
         if let Some(map) = &parsed.secret_keys {
+            if map.len() > 64 {
+                return Err(MajikKeyError::msg("Dangerous secretKeys map exceeds the 64-entry limit"));
+            }
             for (id, b64) in map {
-                if let Some(k) = KeyId::parse(id) {
-                    put(k, b64)?;
-                }
+                let key_id = KeyId::parse(id).ok_or_else(|| {
+                    MajikKeyError::msg(format!("Unknown dangerous secret key identifier \"{id}\""))
+                })?;
+                put(key_id, b64)?;
             }
         }
         store.attach_secrets(secrets)?;
@@ -714,8 +789,8 @@ impl MajikKey {
             salt: b.salt.clone(),
             backup: b.backup.clone(),
             label: Some(b.label.clone()),
-            timestamp: b.timestamp.parse().unwrap_or_else(|_| Timestamp::now()),
-            kdf_version: KdfVersion::from_u8(b.kdf_version.unwrap_or(2)),
+            timestamp,
+            kdf_version,
             mnemonic_language: b.mnemonic_language.unwrap_or_default(),
             store,
         })
@@ -754,8 +829,16 @@ impl MajikKey {
         label: Option<&str>,
         options: &MajikKeyCreateOptions,
     ) -> MajikKeyResult<MajikKey> {
-        if json.id.is_empty() || json.seed.is_empty() {
-            return Err(MajikKeyError::msg("Invalid MnemonicJSON"));
+        if json.id.is_empty()
+            || json.id.len() > 64 * 1024
+            || !matches!(json.seed.len(), 12 | 15 | 18 | 21 | 24)
+            || json.seed.iter().any(|word| {
+                word.is_empty() || word.chars().count() > 64 || word.chars().any(char::is_whitespace)
+            })
+            || json.phrase.as_ref().is_some_and(|v| v.chars().count() > 4096)
+            || json.version.is_some_and(|v| v != crate::core::backup::types::BACKUP_FORMAT_VERSION)
+        {
+            return Err(MajikKeyError::msg("Invalid or unsupported MnemonicJSON"));
         }
         let mnemonic = Zeroizing::new(seed_array_to_string(&json.seed));
         MajikKeyValidator::validate_mnemonic(&mnemonic)?;
@@ -778,7 +861,19 @@ impl MajikKey {
         label: Option<&str>,
         options: &MajikKeyCreateOptions,
     ) -> MajikKeyResult<MajikKey> {
-        let parsed: MnemonicJson = serde_json::from_str(json)
+        if json.len() > 256 * 1024 {
+            return Err(MajikKeyError::msg("MnemonicJSON exceeds the 256 KiB input limit"));
+        }
+        let value: serde_json::Value = serde_json::from_str(json)
+            .map_err(|e| MajikKeyError::with_cause("Failed to import MnemonicJSON", e))?;
+        let object = value.as_object()
+            .ok_or_else(|| MajikKeyError::msg("MnemonicJSON must be an object"))?;
+        if object.len() > 5 || object.keys().any(|key| {
+            !matches!(key.as_str(), "id" | "seed" | "phrase" | "language" | "version")
+        }) {
+            return Err(MajikKeyError::msg("MnemonicJSON contains unknown or excessive fields"));
+        }
+        let parsed: MnemonicJson = serde_json::from_value(value)
             .map_err(|e| MajikKeyError::with_cause("Failed to import MnemonicJSON", e))?;
         Self::from_mnemonic_json(&parsed, passphrase, label, options)
     }
