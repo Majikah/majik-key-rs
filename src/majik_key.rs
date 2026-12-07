@@ -186,6 +186,33 @@ struct MajikKeyInit {
     store: KeyStore,
 }
 
+fn validate_store_identity(
+    store: &KeyStore,
+    fingerprint: &str,
+    public_key_mirror: Option<&str>,
+) -> MajikKeyResult<()> {
+    let x_public = store.get_public_key(KeyId::X25519)?;
+    if x_public.len() != 32 {
+        return Err(MajikKeyError::InvalidJson(
+            "classic:x25519 public key must be 32 bytes".into(),
+        ));
+    }
+    let expected = fingerprint_from_public_raw(x_public);
+    if !constant_time_eq(expected.as_bytes(), fingerprint.as_bytes()) {
+        return Err(MajikKeyError::msg(
+            "Account fingerprint does not match the registered X25519 public key",
+        ));
+    }
+    if let Some(mirror) = public_key_mirror.filter(|value| !value.is_empty()) {
+        if mirror != array_to_base64(x_public) {
+            return Err(MajikKeyError::msg(
+                "Account publicKey does not match the registered X25519 public key",
+            ));
+        }
+    }
+    Ok(())
+}
+
 fn constant_time_eq(left: &[u8], right: &[u8]) -> bool {
     if left.len() != right.len() {
         return false;
@@ -596,6 +623,8 @@ impl MajikKey {
             KeyStore::from_legacy_json(&LegacyKeyJson::from_majik_json(parsed))?
         };
 
+        validate_store_identity(&store, &parsed.fingerprint, Some(&parsed.public_key))?;
+
         let timestamp: Timestamp = parsed
             .timestamp
             .parse()
@@ -665,6 +694,7 @@ impl MajikKey {
     /// ⚠️ DANGEROUS — input contains unencrypted private key material. No KDF involved.
     pub fn from_dangerous_json(parsed: &MajikKeyDangerousJson) -> MajikKeyResult<MajikKey> {
         let b = &parsed.base;
+        MajikKeyValidator::validate_json_boundary(b)?;
         if b.id.is_empty()
             || b.fingerprint.is_empty()
             || b.public_key.is_empty()
@@ -685,6 +715,8 @@ impl MajikKey {
             Some(keys) => KeyStore::from_entries(keys)?,
             None => KeyStore::from_legacy_json(&LegacyKeyJson::from_majik_json(b))?,
         };
+
+        validate_store_identity(&store, &b.fingerprint, Some(&b.public_key))?;
 
         let mut secrets: BTreeMap<KeyId, SecretBytes> = BTreeMap::new();
         let mut put = |id: KeyId, b64: &str| -> MajikKeyResult<()> {
@@ -715,7 +747,7 @@ impl MajikKey {
             salt: b.salt.clone(),
             backup: b.backup.clone(),
             label: Some(b.label.clone()),
-            timestamp: b.timestamp.parse().unwrap_or_else(|_| Timestamp::now()),
+            timestamp: b.timestamp.parse().map_err(|_| MajikKeyError::InvalidJson("invalid timestamp".into()))?,
             kdf_version: KdfVersion::try_from(b.kdf_version.unwrap_or(2))
                 .map_err(MajikKeyError::msg)?,
             mnemonic_language: b.mnemonic_language.unwrap_or_default(),
