@@ -48,7 +48,7 @@ use crate::core::types::{
     MnemonicJson, SecretBytes, Web3Metadata, X25519RawKey,
 };
 use crate::core::utils::{
-    array_to_base64, base64_to_array_buffer, base64_to_uint8array, base64_to_utf8, format_iso8601,
+    array_to_base64, base64_to_array_buffer, base64_to_uint8array, format_iso8601,
     seed_array_to_string, seed_string_to_array, utf8_to_base64,
 };
 use crate::core::validator::MajikKeyValidator;
