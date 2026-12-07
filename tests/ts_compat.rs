@@ -647,7 +647,6 @@ fn x25519_agreement() {
     );
 }
 
-
 #[test]
 fn backup_validator_bounds_mnemonic_payloads_and_zip_expansion() {
     let invalid_count = serde_json::json!({
