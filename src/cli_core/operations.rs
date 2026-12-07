@@ -125,7 +125,10 @@ pub(crate) fn read_mnemonic_input(
         let joined = Zeroizing::new(backup.seed.join(" "));
         let mnemonic = Zeroizing::new(normalize_mnemonic(&joined)?);
         assert_mnemonic_shape(&mnemonic)?;
-        let language = backup.language.map(|language| language.as_str().to_string());
+        let language = backup
+            .language
+            .as_ref()
+            .map(|language| language.as_str().to_string());
         return Ok((mnemonic, language));
     }
 
