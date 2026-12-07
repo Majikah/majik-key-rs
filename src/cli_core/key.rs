@@ -7,7 +7,8 @@ use serde_json::Value;
 
 use super::errors::{CliError, CliOutcome};
 use super::io::{
-    read_json, resolve_cli_path, resolve_output_path, short_fingerprint, slugify, write_json_secure,
+    read_bytes, resolve_cli_path, resolve_output_path, short_fingerprint, slugify,
+    write_json_secure,
 };
 use super::prompt::{get_passphrase, is_interactive, PassphraseSource, ENV_PASSPHRASE};
 use crate::{
@@ -40,7 +41,29 @@ pub fn load_key_file(path: &str) -> CliOutcome<LoadedKey> {
         )));
     }
 
-    let json = read_json(&resolved)?;
+    let bytes = read_bytes(&resolved)?;
+    let is_mjkkey = extension == "mjkkey" || bytes.starts_with(b"MJKKEY");
+
+    if is_mjkkey {
+        let key = MajikKey::from_mjkkey(&bytes).map_err(|error| {
+            CliError::new(format!(
+                "Failed to load MJKKEY account \"{}\": {error}",
+                resolved.display()
+            ))
+        })?;
+        return Ok(LoadedKey {
+            key,
+            path: resolved,
+            dangerous: false,
+        });
+    }
+
+    let json: Value = serde_json::from_slice(&bytes).map_err(|error| {
+        CliError::new(format!(
+            "Invalid JSON in \"{}\": {error}",
+            resolved.display()
+        ))
+    })?;
     let dangerous = json.get("privateKeyBase64").is_some_and(Value::is_string);
 
     let load = || -> Result<MajikKey, String> {

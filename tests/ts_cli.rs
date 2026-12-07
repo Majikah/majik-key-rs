@@ -571,3 +571,214 @@ fn unknown_command_and_no_args_are_usage_errors() {
     assert_eq!(code(&run(&["--help"], &[])), 0);
     assert_eq!(code(&run(&["--version"], &[])), 0);
 }
+
+#[test]
+fn mjkkey_account_export_validate_restore_and_edit_preserve_the_native_format() {
+    let sb = Sandbox::new();
+    let (key, _) = generate(&sb, "native");
+    let key_path = key.display().to_string();
+    let native = sb.str("native.mjkkey");
+
+    let o = run(
+        &["export", &key_path, "--format", "mjkkey", "-o", &native],
+        &[],
+    );
+    assert_eq!(code(&o), 0, "{}", err(&o));
+    assert!(fs::read(&native).unwrap().starts_with(b"MJKKEY"));
+
+    let o = run(&["validate", &native, "--json"], &[]);
+    assert_eq!(code(&o), 0, "{}", err(&o));
+    let validation: Value = serde_json::from_str(&out(&o)).unwrap();
+    assert_eq!(validation["format"], "mjkkey");
+    assert_eq!(validation["locked"], true);
+
+    let o = run(&["status", &native, "--json"], &[]);
+    assert_eq!(code(&o), 0);
+    let status: Value = serde_json::from_str(&out(&o)).unwrap();
+    assert_eq!(status["locked"], true);
+
+    let restored_json = sb.str("restored.json");
+    let o = run(
+        &[
+            "import",
+            &native,
+            "--format",
+            "json",
+            "-o",
+            &restored_json,
+            "--json",
+        ],
+        &[],
+    );
+    assert_eq!(code(&o), 0, "{}", err(&o));
+    let restored: Value = serde_json::from_str(&out(&o)).unwrap();
+    assert_eq!(restored["format"], "json");
+    assert_eq!(restored["locked"], true);
+    assert_eq!(restored["fingerprint"], read_json(&key)["fingerprint"]);
+
+    let restored_native = sb.str("restored-again.mjkkey");
+    let o = run(&["import", &native, "-o", &restored_native], &[]);
+    assert_eq!(code(&o), 0, "{}", err(&o));
+    assert!(fs::read(&restored_native).unwrap().starts_with(b"MJKKEY"));
+
+    // Existing edit commands must keep the original account container format.
+    let o = run(&["label", &restored_native, "native-label"], &[]);
+    assert_eq!(code(&o), 0, "{}", err(&o));
+    assert!(fs::read(&restored_native).unwrap().starts_with(b"MJKKEY"));
+    let o = run(&["info", &restored_native, "--json"], &[]);
+    assert_eq!(code(&o), 0);
+    assert_eq!(
+        serde_json::from_str::<Value>(&out(&o)).unwrap()["label"],
+        "native-label"
+    );
+}
+
+#[test]
+fn standalone_keypair_cli_exports_all_formats_validates_and_imports() {
+    let sb = Sandbox::new();
+    let source = sb.str("source.json");
+    let phrase = sb.str("source.mnemonic.json");
+    let destination = sb.str("destination.json");
+
+    let o = run(
+        &[
+            "generate",
+            "--size",
+            "12",
+            "--keys",
+            "ml-kem-512",
+            "-o",
+            &source,
+            "--mnemonic-out",
+            &phrase,
+        ],
+        &[("MAJIK_KEY_PASSPHRASE", PASS)],
+    );
+    assert_eq!(code(&o), 0, "{}", err(&o));
+
+    let o = run(
+        &["create", "--mnemonic-file", &phrase, "-o", &destination],
+        &[("MAJIK_KEY_PASSPHRASE", "destination passphrase 123")],
+    );
+    assert_eq!(code(&o), 0, "{}", err(&o));
+
+    let risk = ["--i-understand-the-risk", "--yes"];
+    let json_pair = sb.str("standalone-byte-array.json");
+    let o = run(
+        &[
+            "keypair",
+            "export",
+            &source,
+            "pq:ml-kem-512",
+            "--format",
+            "json",
+            risk[0],
+            risk[1],
+            "-o",
+            &json_pair,
+        ],
+        &[("MAJIK_KEY_PASSPHRASE", PASS)],
+    );
+    assert_eq!(code(&o), 0, "{}", err(&o));
+    let o = run(&["keypair", "validate", &json_pair, "--json"], &[]);
+    assert_eq!(code(&o), 0, "{}", err(&o));
+    assert_eq!(
+        serde_json::from_str::<Value>(&out(&o)).unwrap()["id"],
+        "pq:ml-kem-512"
+    );
+
+    let base64_pair = sb.str("standalone-base64.json");
+    let o = run(
+        &[
+            "keypair",
+            "export",
+            &source,
+            "pq:ml-kem-512",
+            "--format",
+            "base64",
+            risk[0],
+            risk[1],
+            "-o",
+            &base64_pair,
+        ],
+        &[("MAJIK_KEY_PASSPHRASE", PASS)],
+    );
+    assert_eq!(code(&o), 0, "{}", err(&o));
+    let exported_base64 = read_json(&sb.path("standalone-base64.json"));
+    assert!(exported_base64["private"].is_string());
+    let o = run(&["keypair", "inspect", &base64_pair, "--json"], &[]);
+    assert_eq!(code(&o), 0, "{}", err(&o));
+
+    let cbor_pair = sb.str("standalone.cbor");
+    let o = run(
+        &[
+            "keypair",
+            "export",
+            &source,
+            "pq:ml-kem-512",
+            "--format",
+            "cbor",
+            risk[0],
+            risk[1],
+            "-o",
+            &cbor_pair,
+        ],
+        &[("MAJIK_KEY_PASSPHRASE", PASS)],
+    );
+    assert_eq!(code(&o), 0, "{}", err(&o));
+    let o = run(&["keypair", "validate", &cbor_pair, "--json"], &[]);
+    assert_eq!(code(&o), 0, "{}", err(&o));
+
+    let o = run(
+        &["keypair", "import", &destination, &cbor_pair, "--json"],
+        &[("MAJIK_KEY_PASSPHRASE", "destination passphrase 123")],
+    );
+    assert_eq!(code(&o), 0, "{}", err(&o));
+
+    let o = run(&["keys", &destination, "--json"], &[]);
+    assert_eq!(code(&o), 0);
+    let listed: Value = serde_json::from_str(&out(&o)).unwrap();
+    let ids: Vec<&str> = listed["keys"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|entry| entry["id"].as_str().unwrap())
+        .collect();
+    assert!(ids.contains(&"pq:ml-kem-512"));
+
+    // Private-key export is explicitly gated, including in non-interactive use.
+    let blocked = sb.str("blocked.cbor");
+    let o = run(
+        &[
+            "keypair",
+            "export",
+            &source,
+            "pq:ml-kem-512",
+            "--format",
+            "cbor",
+            "-o",
+            &blocked,
+        ],
+        &[("MAJIK_KEY_PASSPHRASE", PASS)],
+    );
+    assert_eq!(code(&o), 2);
+    assert!(!sb.path("blocked.cbor").exists());
+}
+
+#[test]
+fn session_requires_a_terminal_and_mjkkey_parse_alias_is_registered() {
+    let sb = Sandbox::new();
+    let (key, _) = generate(&sb, "session");
+    let file = key.display().to_string();
+
+    let o = run(&["session", &file], &[]);
+    assert_eq!(code(&o), 2);
+    assert!(err(&o).contains("interactive terminal"));
+
+    let o = run(&["parse", &file, "--json"], &[]);
+    assert_eq!(code(&o), 0, "{}", err(&o));
+    assert_eq!(
+        serde_json::from_str::<Value>(&out(&o)).unwrap()["command"],
+        "validate"
+    );
+}

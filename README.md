@@ -1243,3 +1243,13 @@ Developed by **Josef Elijah Fabian (Zelijah)** | [Majikah Solutions OPC](https:/
 > **Sign. Anchor. Verify. Trust the Chain.**
 >
 > Majik Key is the cryptographic identity layer beneath the Majikah ecosystem.
+
+
+## Complete CLI account and keypair management
+
+With the optional cli Cargo feature, both majik-key and mjkkey support
+native .mjkkey account import/export, account validation and status,
+standalone keypair JSON/Base64/CBOR import/export, and interactive lock/unlock
+sessions. See [CLI_README.md](./CLI_README.md) for the full command reference.
+Standalone keypair exports contain plaintext private keys and require explicit
+risk acknowledgement.

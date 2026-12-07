@@ -16,6 +16,7 @@ use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
 
+use crate::cli_core::extended;
 use crate::cli_core::operations;
 use crate::cli_core::output::{print_failure, print_json_result, print_result, CliResult, Stream};
 use crate::cli_core::types::*;
@@ -26,6 +27,9 @@ Quick start:
   majik-key generate                      new 24-word key, saved to the current directory
   majik-key generate --size 12            12-word recovery phrase instead
   majik-key info ./majik-key-*.json       inspect a key file (no passphrase needed)
+  majik-key validate ./account.mjkkey    parse and validate an account file
+  majik-key keypair --help               standalone keypair import/export/inspection
+  majik-key session ./account.mjkkey     open an interactive lock/unlock session
 
 Passphrases are never taken as arguments (they would end up in shell history).
 They come from, in order: --passphrase-stdin, an environment variable, or a
@@ -74,11 +78,19 @@ Examples:
     /// Create a key from a recovery phrase you already have.
     Create(CreateArgs),
 
-    /// Restore a key from a mnemonic backup (.json or .zip) under a new passphrase.
+    /// Restore a key from a mnemonic backup or native MJKKEY account.
+    #[command(visible_alias = "restore")]
     Import(ImportArgs),
 
     /// Show a key's non-secret details. No passphrase needed.
     Info(InfoArgs),
+
+    /// Parse and validate an account file without unlocking it.
+    #[command(visible_alias = "parse")]
+    Validate(KeyFileArgs),
+
+    /// Show account lock state, KDF and available keypairs.
+    Status(KeyFileArgs),
 
     /// List the keypairs on an account, or every algorithm that can be enabled.
     Keys(KeysArgs),
@@ -109,6 +121,12 @@ Examples:
   majik-key export key.json --dangerous --i-understand-the-risk
   majik-key export key.json --dangerous --i-understand-the-risk --yes --stdout | your-secrets-tool")]
     Export(ExportArgs),
+
+    /// Export, import, inspect and validate standalone keypairs.
+    Keypair(KeypairArgs),
+
+    /// Open an interactive in-memory account session with lock and unlock commands.
+    Session(SessionArgs),
 
     /// Write a recovery-phrase backup (json or zip) for a key. Needs the recovery phrase.
     Backup(BackupArgs),
@@ -168,6 +186,8 @@ where
         Commands::Create(a) => exec(json, false, || operations::run_create(a)),
         Commands::Import(a) => exec(json, false, || operations::run_import(a)),
         Commands::Info(a) => exec(json, false, || operations::run_info(a)),
+        Commands::Validate(a) => exec(json, false, || extended::run_validate(a)),
+        Commands::Status(a) => exec(json, false, || extended::run_status(a)),
         Commands::Keys(a) => exec(json, false, || operations::run_keys(a, json)),
         Commands::Verify(a) => exec(json, false, || operations::run_verify(a)),
         Commands::Label(a) => exec(json, false, || operations::run_label(a)),
@@ -175,6 +195,21 @@ where
         Commands::Migrate(a) => exec(json, false, || operations::run_migrate(a)),
         Commands::AddKeys(a) => exec(json, false, || operations::run_add_keys(a)),
         Commands::Export(a) => exec(json, a.stdout, || operations::run_export(a, json)),
+        Commands::Keypair(a) => match &a.command {
+            KeypairCommands::Export(args) => exec(json, args.stdout, || {
+                extended::run_keypair_export(args, json)
+            }),
+            KeypairCommands::Import(args) => {
+                exec(json, false, || extended::run_keypair_import(args))
+            }
+            KeypairCommands::Inspect(args) => {
+                exec(json, false, || extended::run_keypair_inspect(args))
+            }
+            KeypairCommands::Validate(args) => {
+                exec(json, false, || extended::run_keypair_validate(args))
+            }
+        },
+        Commands::Session(a) => exec(json, false, || extended::run_session(a)),
         Commands::Backup(a) => exec(json, false, || operations::run_backup(a)),
     }
 }

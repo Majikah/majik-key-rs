@@ -15,6 +15,7 @@
 //! Only compiled with the `cli` cargo feature.
 
 pub mod errors;
+pub mod extended;
 pub mod io;
 pub mod key;
 pub mod operations;

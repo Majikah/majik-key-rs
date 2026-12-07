@@ -1,6 +1,7 @@
 //! One function per CLI command. Each takes parsed args, performs the work against
 //! `MajikKey`, and returns a [`CliResult`] (or a [`CliError`]). Mirrors `operations.ts`.
 
+use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use serde_json::Value;
@@ -160,24 +161,53 @@ fn mnemonic_belongs_to(key: &MajikKey, mnemonic: &str) -> CliOutcome<bool> {
     Ok(fingerprint_from_public_raw(&derived.public_key) == key.fingerprint())
 }
 
-fn save_back(loaded: &LoadedKey, key: &MajikKey, write: &WriteArgs) -> CliOutcome<PathBuf> {
-    let file_name = loaded
-        .path
+fn save_back(
+    path: &Path,
+    dangerous: bool,
+    key: &mut MajikKey,
+    write: &WriteArgs,
+) -> CliOutcome<PathBuf> {
+    let file_name = path
         .file_name()
         .and_then(|n| n.to_str())
         .unwrap_or("majik-key.json")
         .to_string();
+    let default_extension = if path
+        .extension()
+        .and_then(|extension| extension.to_str())
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("mjkkey"))
+    {
+        ".mjkkey"
+    } else {
+        ".json"
+    };
 
     let target = match &write.output {
-        Some(output) => resolve_output_path(Some(output), &file_name, ".json"),
-        None => loaded.path.clone(),
+        Some(output) => resolve_output_path(Some(output), &file_name, default_extension),
+        None => path.to_path_buf(),
     };
 
     // Editing a file in place is the whole point of the command — no --overwrite needed.
-    let overwrite = write.overwrite || target == loaded.path;
+    let overwrite = write.overwrite || target.as_path() == path;
 
-    let value = serialize_key(key, loaded.dangerous, false)?;
-    write_json_secure(&target, &value, overwrite)?;
+    if target
+        .extension()
+        .and_then(|extension| extension.to_str())
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("mjkkey"))
+    {
+        if dangerous {
+            return Err(CliError::usage(
+                "Cannot convert a dangerous plaintext export into an encrypted MJKKEY account.",
+            ));
+        }
+        let mut bytes = key.to_mjkkey()?;
+        let result = write_secure_file(&target, &bytes, overwrite);
+        bytes.fill(0);
+        result?;
+    } else {
+        let value = serialize_key(key, dangerous, false)?;
+        write_json_secure(&target, &value, overwrite)?;
+    }
     Ok(target)
 }
 
@@ -360,11 +390,60 @@ pub fn run_create(args: &CreateArgs) -> CliOutcome<CliResult> {
 }
 
 pub fn run_import(args: &ImportArgs) -> CliOutcome<CliResult> {
-    assert_dangerous_flag(&args.new_key.format)?;
-    parse_key_ids(&args.new_key.keys)?;
-
     let path = resolve_cli_path(&args.backup);
     let bytes = read_bytes(&path)?;
+    let is_mjkkey = bytes.starts_with(b"MJKKEY")
+        || path
+            .extension()
+            .and_then(|extension| extension.to_str())
+            .is_some_and(|extension| extension.eq_ignore_ascii_case("mjkkey"));
+
+    if is_mjkkey {
+        let mut key = MajikKey::from_mjkkey(&bytes).map_err(|error| {
+            CliError::new(format!(
+                "Could not restore MJKKEY account {:?}: {error}",
+                path
+            ))
+        })?;
+        let fingerprint = key.fingerprint().to_string();
+        let default_name = if args.account_format == "mjkkey" {
+            default_key_file_name(&key, false).replace(".json", ".mjkkey")
+        } else {
+            default_key_file_name(&key, false)
+        };
+        let extension = if args.account_format == "mjkkey" {
+            ".mjkkey"
+        } else {
+            ".json"
+        };
+        let file = resolve_output_path(
+            args.new_key.write.output.as_deref(),
+            &default_name,
+            extension,
+        );
+        if args.account_format == "mjkkey" {
+            let mut output = key.to_mjkkey()?;
+            let result = write_secure_file(&file, &output, args.new_key.write.overwrite);
+            output.fill(0);
+            result?;
+        } else {
+            let value = serialize_key(&key, false, false)?;
+            write_json_secure(&file, &value, args.new_key.write.overwrite)?;
+            lock_key(&mut key);
+        }
+
+        return Ok(CliResult::ok(
+            "import",
+            "Restored MJKKEY account. The imported account remains locked.",
+        )
+        .with("file", path_str(&file))
+        .with("format", args.account_format.as_str())
+        .with("fingerprint", fingerprint)
+        .with("locked", true));
+    }
+
+    assert_dangerous_flag(&args.new_key.format)?;
+    parse_key_ids(&args.new_key.keys)?;
 
     let backup = if looks_like_png(&bytes) {
         return Err(CliError::new(
@@ -525,7 +604,7 @@ pub fn run_label(args: &LabelArgs) -> CliOutcome<CliResult> {
     let previous = loaded.key.label().to_string();
     loaded.key.update_label(new_label)?;
 
-    let file = save_back(&loaded, &loaded.key, &args.write)?;
+    let file = save_back(&loaded.path, loaded.dangerous, &mut loaded.key, &args.write)?;
 
     Ok(CliResult::ok("label", "Label updated.")
         .with_opt("previousLabel", Some(previous).filter(|l| !l.is_empty()))
@@ -563,7 +642,7 @@ pub fn run_passphrase(args: &PassphraseArgs) -> CliOutcome<CliResult> {
         }
 
         loaded.key.update_passphrase(&current, &next)?;
-        save_back(&loaded, &loaded.key, &args.write)
+        save_back(&loaded.path, loaded.dangerous, &mut loaded.key, &args.write)
     })();
 
     lock_key(&mut loaded.key);
@@ -598,7 +677,7 @@ pub fn run_migrate(args: &MigrateArgs) -> CliOutcome<CliResult> {
     }
 
     loaded.key.migrate(&passphrase)?;
-    let file = save_back(&loaded, &loaded.key, &args.write)?;
+    let file = save_back(&loaded.path, loaded.dangerous, &mut loaded.key, &args.write)?;
 
     Ok(
         CliResult::ok("migrate", "Migrated from PBKDF2 to Argon2id.")
@@ -643,7 +722,7 @@ pub fn run_add_keys(args: &AddKeysArgs) -> CliOutcome<CliResult> {
         .with("keys", key_id_strings(&loaded.key.available_keys(None))));
     }
 
-    let file = save_back(&loaded, &loaded.key, &args.write)?;
+    let file = save_back(&loaded.path, loaded.dangerous, &mut loaded.key, &args.write)?;
 
     Ok(CliResult::ok(
         "add-keys",
@@ -675,6 +754,40 @@ pub fn run_export(args: &ExportArgs, json: bool) -> CliOutcome<CliResult> {
 
     let outcome = (|| -> CliOutcome<CliResult> {
         let key = &mut loaded.key;
+        if args.account_format == "mjkkey" {
+            if args.contact || args.format.dangerous {
+                return Err(CliError::usage(
+                    "--format mjkkey cannot be combined with --contact or --dangerous.",
+                ));
+            }
+            if loaded.dangerous {
+                return Err(CliError::usage(
+                    "MJKKEY export requires a passphrase-encrypted account file.",
+                ));
+            }
+            let fingerprint = key.fingerprint().to_string();
+            let default_name = default_key_file_name(key, false).replace(".json", ".mjkkey");
+            let mut bytes = key.to_mjkkey()?;
+            if args.stdout {
+                let result = std::io::stdout().write_all(&bytes);
+                bytes.fill(0);
+                result?;
+                return Ok(
+                    CliResult::ok("export", "Exported MJKKEY container to stdout.")
+                        .with("format", "application/vnd.majikah.mjkkey")
+                        .with("fingerprint", fingerprint),
+                );
+            }
+            let file = resolve_output_path(args.write.output.as_deref(), &default_name, ".mjkkey");
+            let result = write_secure_file(&file, &bytes, args.write.overwrite);
+            bytes.fill(0);
+            result?;
+            return Ok(CliResult::ok("export", "Exported MJKKEY account.")
+                .with("format", "application/vnd.majikah.mjkkey")
+                .with("file", path_str(&file))
+                .with("fingerprint", fingerprint));
+        }
+
         let (value, default_name, kind): (Value, String, &str) = if args.contact {
             (
                 to_value(&key.to_contact(None)?.to_json())?,
