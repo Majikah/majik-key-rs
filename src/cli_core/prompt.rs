@@ -13,7 +13,6 @@ use std::io::{IsTerminal, Write};
 use zeroize::{Zeroize, Zeroizing};
 
 const MAX_SECRET_INPUT_CHARS: usize = 4096;
-const MAX_SECRET_INPUT_BYTES: usize = MAX_SECRET_INPUT_CHARS * 4;
 
 use super::errors::{CliError, CliOutcome};
 use super::io::read_stdin_line;
@@ -48,6 +47,8 @@ pub fn read_hidden(message: &str) -> CliOutcome<Zeroizing<String>> {
 #[cfg(unix)]
 fn read_hidden_tty(message: &str) -> CliOutcome<Zeroizing<String>> {
     use std::io::Read;
+
+    const MAX_SECRET_INPUT_BYTES: usize = MAX_SECRET_INPUT_CHARS * 4;
 
     const FD: libc::c_int = 0; // stdin — is_interactive() already proved it is a terminal
 
