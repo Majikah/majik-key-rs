@@ -160,8 +160,14 @@ impl<'a> MajikKeypair<'a> {
     /// Reconstruct and strictly validate a borrowed JSON input without
     /// converting secret bytes through an ordinary temporary Vec.
     pub fn from_json_ref(input: &MajikKeypairJsonInput) -> MajikKeyResult<MajikKeypair<'static>> {
-        if input.id.as_ref().is_some_and(|id| id.chars().count() > MAX_KEYPAIR_ID_CHARS) {
-            return Err(MajikKeyError::msg("Standalone keypair id exceeds the 128-character limit"));
+        if input
+            .id
+            .as_ref()
+            .is_some_and(|id| id.chars().count() > MAX_KEYPAIR_ID_CHARS)
+        {
+            return Err(MajikKeyError::msg(
+                "Standalone keypair id exceeds the 128-character limit",
+            ));
         }
         let public = input.public.copy_to_secret_bytes("public")?.to_vec();
         let private = input.private.copy_to_secret_bytes("private")?;
