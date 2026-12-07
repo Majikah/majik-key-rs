@@ -637,7 +637,7 @@ impl MajikKey {
             backup: parsed.backup.clone(),
             label: Some(parsed.label.clone()),
             timestamp,
-            kdf_version: KdfVersion::try_from(parsed.kdf_version.unwrap_or(1))
+            kdf_version: KdfVersion::try_from_u8(parsed.kdf_version.unwrap_or(1))
                 .map_err(MajikKeyError::msg)?,
             mnemonic_language: parsed.mnemonic_language.unwrap_or_default(),
             store,
@@ -751,7 +751,7 @@ impl MajikKey {
                 .timestamp
                 .parse()
                 .map_err(|_| MajikKeyError::InvalidJson("invalid timestamp".into()))?,
-            kdf_version: KdfVersion::try_from(b.kdf_version.unwrap_or(2))
+            kdf_version: KdfVersion::try_from_u8(b.kdf_version.unwrap_or(2))
                 .map_err(MajikKeyError::msg)?,
             mnemonic_language: b.mnemonic_language.unwrap_or_default(),
             store,
@@ -1423,9 +1423,9 @@ impl MajikKey {
         {
             return Err(MajikKeyError::msg("Invalid backup format"));
         }
-        let backup_kdf = KdfVersion::try_from(parsed.backup_kdf_version.unwrap_or(1))
+        let backup_kdf = KdfVersion::try_from_u8(parsed.backup_kdf_version.unwrap_or(1))
             .map_err(MajikKeyError::msg)?;
-        backup_salt_for(parsed.backup_salt_version).map_err(MajikKeyError::msg)?;
+        try_backup_salt_for(parsed.backup_salt_version).map_err(MajikKeyError::msg)?;
         if backup_kdf == KdfVersion::Pbkdf2
             && parsed.backup_salt_version.is_some()
             && parsed.backup_salt_version
@@ -1521,7 +1521,7 @@ impl MajikKey {
         let key = match kdf {
             KdfVersion::Argon2id => derive_key_from_mnemonic_argon2(
                 mnemonic,
-                backup_salt_for(salt_version)
+                try_backup_salt_for(salt_version)
                     .map_err(MajikKeyError::msg)?
                     .as_bytes(),
             )?,
@@ -1540,7 +1540,7 @@ impl MajikKey {
         private_raw: &[u8],
         mnemonic: &str,
     ) -> MajikKeyResult<String> {
-        let salt = backup_salt_for(Some(BACKUP_SALT_WRITE_VERSION)).map_err(MajikKeyError::msg)?;
+        let salt = try_backup_salt_for(Some(BACKUP_SALT_WRITE_VERSION)).map_err(MajikKeyError::msg)?;
         let key = derive_key_from_mnemonic_argon2(mnemonic, salt.as_bytes())?;
         let iv = generate_random_bytes(IV_LENGTH);
         let ciphertext = aes_gcm_encrypt(&key, &iv, private_raw)?;
