@@ -202,6 +202,11 @@ impl KeyStore {
     ) -> MajikKeyResult<Self> {
         let mut store = KeyStore::default();
         for (&id, kp) in derived {
+            if e.derivation != algorithm(id).derivation {
+                return Err(MajikKeyError::msg(format!(
+                    "Known key \"{id}\" has derivation metadata that does not match this registry version"
+                )));
+            }
             store.slots.insert(
                 id,
                 KeySlot {
