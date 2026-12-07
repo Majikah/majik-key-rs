@@ -646,3 +646,47 @@ fn x25519_agreement() {
         "small-order point rejected"
     );
 }
+
+
+#[test]
+fn backup_validator_bounds_mnemonic_payloads_and_zip_expansion() {
+    let invalid_count = serde_json::json!({
+        "id": "backup-id",
+        "seed": vec!["abandon"; 11]
+    });
+    assert!(MajikKeyBackup::from_json(&invalid_count).is_err());
+
+    let mut long_words = vec!["abandon".to_string(); 12];
+    long_words[0] = "a".repeat(65);
+    let oversized_word = serde_json::json!({
+        "id": "backup-id",
+        "seed": long_words
+    });
+    assert!(MajikKeyBackup::from_json(&oversized_word).is_err());
+
+    let oversized_id = serde_json::json!({
+        "id": "x".repeat(64 * 1024 + 1),
+        "seed": vec!["abandon"; 12]
+    });
+    assert!(MajikKeyBackup::from_json(&oversized_id).is_err());
+    assert!(MajikKeyBackup::from_json_str(&" ".repeat(128 * 1024 + 1)).is_err());
+
+    // A small compressed archive with a disproportionate expansion must fail
+    // before an attacker-controlled entry can be fully materialized.
+    use std::io::{Cursor, Write};
+    use zip::{write::SimpleFileOptions, CompressionMethod, ZipWriter};
+    let mut cursor = Cursor::new(Vec::new());
+    {
+        let mut writer = ZipWriter::new(&mut cursor);
+        writer
+            .start_file(
+                "backup.json",
+                SimpleFileOptions::default().compression_method(CompressionMethod::Deflated),
+            )
+            .unwrap();
+        writer.write_all(&vec![b'A'; 1024 * 1024]).unwrap();
+        writer.finish().unwrap();
+    }
+    let archive = cursor.into_inner();
+    assert!(MajikKeyBackup::from_zip(&archive, None).is_err());
+}

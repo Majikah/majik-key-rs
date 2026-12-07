@@ -7,6 +7,8 @@ use serde_json::Value;
 const MNEMONIC: &str =
     "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
 const PASSPHRASE: &str = "StandaloneKeypairPassphrase123!";
+const OTHER_MNEMONIC: &str =
+    "legal winner thank year wave sausage worth useful legal winner thank yellow";
 
 fn create(keys: &[KeyId]) -> MajikKey {
     MajikKey::create(
@@ -135,6 +137,25 @@ fn standalone_pair_json_base64_cbor_and_namespace_validation() {
 }
 
 #[test]
+fn standalone_keypair_parsers_reject_oversized_inputs_and_unknown_fields() {
+    assert!(MajikKeypair::from_json_str(&" ".repeat(1024 * 1024 + 1)).is_err());
+    assert!(MajikKeypair::from_cbor(&vec![0u8; 256 * 1024 + 1]).is_err());
+
+    let key = create(&[KeyId::MlDsa65]);
+    let pair = key.get_keypair(KeyId::MlDsa65).unwrap();
+    let mut value = serde_json::to_value(pair.to_json().unwrap()).unwrap();
+    value["unexpected"] = Value::Bool(true);
+    assert!(MajikKeypair::from_json_value(&value).is_err());
+
+    let oversized_base64 = serde_json::json!({
+        "id": "pq:ml-dsa-65",
+        "public": "A".repeat(90 * 1024),
+        "private": "A"
+    });
+    assert!(MajikKeypair::from_json_value(&oversized_base64).is_err());
+}
+
+#[test]
 fn account_backed_exports_require_unlock_and_keep_borrowed_semantics() {
     let key = create(&[]);
     let locked = MajikKey::from_json(&key.to_json()).unwrap();
@@ -165,13 +186,13 @@ fn add_keypair_accepts_json_cbor_and_handles_and_preserves_lock_state() {
         .unwrap();
     let before = target.available_keys(None);
     assert!(target
-        .add_keypair(&dsa65, "WrongDestinationPassphrase123!")
+        .add_keypair(&dsa65, MNEMONIC, "WrongDestinationPassphrase123!")
         .is_err());
     assert_eq!(target.available_keys(None), before);
     assert!(target.is_locked());
 
     assert_eq!(
-        target.add_keypair(&dsa65, PASSPHRASE).unwrap(),
+        target.add_keypair(&dsa65, MNEMONIC, PASSPHRASE).unwrap(),
         KeyId::MlDsa65
     );
     assert!(target.is_locked());
@@ -182,7 +203,7 @@ fn add_keypair_accepts_json_cbor_and_handles_and_preserves_lock_state() {
         .to_cbor()
         .unwrap();
     assert_eq!(
-        target.add_keypair(kem_cbor.as_slice(), PASSPHRASE).unwrap(),
+        target.add_keypair(kem_cbor.as_slice(), MNEMONIC, PASSPHRASE).unwrap(),
         KeyId::MlKem512
     );
     assert!(target.is_locked());
@@ -204,16 +225,41 @@ fn add_keypair_accepts_json_cbor_and_handles_and_preserves_lock_state() {
         source.get_private_key(KeyId::MlKem512).unwrap().as_slice()
     );
 
+    // A cryptographically valid standalone pair from another account is
+    // rejected, even when the destination passphrase is correct. Supplying
+    // the foreign phrase must also fail because it does not reproduce the
+    // destination X25519 identity. Neither failure mutates the registry.
+    let foreign = MajikKey::create(
+        OTHER_MNEMONIC,
+        PASSPHRASE,
+        Some("Foreign account"),
+        &MajikKeyCreateOptions {
+            keys: vec![KeyId::MlDsa44],
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let foreign_pair = foreign.get_keypair(KeyId::MlDsa44).unwrap();
+    let before_foreign_import = target.available_keys(None);
+    assert!(target
+        .add_keypair(&foreign_pair, MNEMONIC, PASSPHRASE)
+        .is_err());
+    assert!(target
+        .add_keypair(&foreign_pair, OTHER_MNEMONIC, PASSPHRASE)
+        .is_err());
+    assert_eq!(target.available_keys(None), before_foreign_import);
+    assert!(target.is_locked());
+
     // The unlocked destination stays unlocked after importing a borrowed handle.
     let dsa44 = source.get_keypair(KeyId::MlDsa44).unwrap();
     assert_eq!(
-        target.add_keypair(&dsa44, PASSPHRASE).unwrap(),
+        target.add_keypair(&dsa44, MNEMONIC, PASSPHRASE).unwrap(),
         KeyId::MlDsa44
     );
     assert!(target.is_unlocked());
-    assert!(target.add_keypair(&dsa44, PASSPHRASE).is_err()); // duplicate id
+    assert!(target.add_keypair(&dsa44, MNEMONIC, PASSPHRASE).is_err()); // duplicate id
 
     // Derived views can be exported but cannot be installed as stored slots.
     let sol = source.get_keypair(KeyId::Sol).unwrap();
-    assert!(target.add_keypair(&sol, PASSPHRASE).is_err());
+    assert!(target.add_keypair(&sol, MNEMONIC, PASSPHRASE).is_err());
 }

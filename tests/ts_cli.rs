@@ -730,7 +730,15 @@ fn standalone_keypair_cli_exports_all_formats_validates_and_imports() {
     assert_eq!(code(&o), 0, "{}", err(&o));
 
     let o = run(
-        &["keypair", "import", &destination, &cbor_pair, "--json"],
+        &[
+            "keypair",
+            "import",
+            &destination,
+            &cbor_pair,
+            "--mnemonic-file",
+            &phrase,
+            "--json",
+        ],
         &[("MAJIK_KEY_PASSPHRASE", "destination passphrase 123")],
     );
     assert_eq!(code(&o), 0, "{}", err(&o));
