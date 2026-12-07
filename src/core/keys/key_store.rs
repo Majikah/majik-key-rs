@@ -236,7 +236,12 @@ impl KeyStore {
                 store.opaque.push(e.clone()); // from a newer version: keep, don't interpret
                 continue;
             };
-            if e.derivation != algorithm(id).derivation {
+            let expected = &algorithm(id).derivation;
+            if e.derivation.scheme != expected.scheme
+                || e.derivation.version != expected.version
+                || e.derivation.info != expected.info
+                || e.derivation.path != expected.path
+            {
                 return Err(MajikKeyError::msg(format!(
                     "Known key \"{id}\" has derivation metadata that does not match this registry version"
                 )));
