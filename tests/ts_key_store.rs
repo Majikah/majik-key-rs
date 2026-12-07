@@ -80,7 +80,7 @@ fn reseal_prepares_without_mutation_and_commits_new_blobs() {
         .unwrap();
     assert_eq!(store.to_entries(), entries_before);
 
-    store.commit_reseal(prepared);
+    store.commit_reseal(prepared).unwrap();
     store.lock();
     assert!(store.unlock(&VaultKeys::uniform(&old_key)).is_err());
     assert!(!store.is_unlocked());
@@ -156,4 +156,68 @@ fn duplicate_malformed_and_unknown_secret_ids_are_rejected() {
     let mut store = fresh(&[7u8; 32]);
     let unknown_secret = BTreeMap::from([(KeyId::Eth, Zeroizing::new(vec![1]))]);
     assert!(store.attach_secrets(unknown_secret).is_err());
+}
+
+
+#[test]
+fn authenticated_blob_cannot_unlock_against_a_substituted_public_key() {
+    let aes_key = [11u8; 32];
+    let source = fresh(&aes_key);
+    let mut entries = source.to_entries();
+    let x_entry = entries
+        .iter_mut()
+        .find(|entry| entry.id == KeyId::X25519.as_str())
+        .unwrap();
+    x_entry.public_key = majik_key::core::utils::array_to_base64(&[7u8; 32]);
+
+    let mut restored = KeyStore::from_entries(&entries).unwrap();
+    assert!(restored.unlock(&VaultKeys::uniform(&aes_key)).is_err());
+    assert!(!restored.is_unlocked());
+    assert!(restored.get_secret_key(KeyId::X25519).is_err());
+}
+
+#[test]
+fn dangerous_secret_attachment_requires_every_matching_encrypted_key() {
+    let aes_key = [12u8; 32];
+    let source = fresh(&aes_key);
+    let mut restored = KeyStore::from_entries(&source.to_entries()).unwrap();
+    let partial = BTreeMap::from([(
+        KeyId::X25519,
+        Zeroizing::new(source.get_secret_key(KeyId::X25519).unwrap().to_vec()),
+    )]);
+
+    assert!(restored.attach_secrets(partial).is_err());
+    assert!(!restored.is_unlocked());
+    for id in IDS {
+        assert!(restored.get_secret_key(id).is_err());
+    }
+}
+
+#[test]
+fn reseal_commit_rejects_partial_updates_without_mutating_the_store() {
+    let old_key = [13u8; 32];
+    let new_key = [14u8; 32];
+    let mut store = fresh(&old_key);
+    let before = store.to_entries();
+    let mut prepared = store
+        .prepare_reseal(&VaultKeys::uniform(&old_key), &new_key)
+        .unwrap();
+    prepared.remove(&KeyId::X25519);
+
+    assert!(store.commit_reseal(prepared).is_err());
+    assert_eq!(store.to_entries(), before);
+    assert!(store.is_unlocked());
+}
+
+#[test]
+fn known_entry_derivation_metadata_and_base64_are_strict() {
+    let aes_key = [15u8; 32];
+    let source = fresh(&aes_key);
+    let mut bad_derivation = source.to_entries();
+    bad_derivation[0].derivation.version += 1;
+    assert!(KeyStore::from_entries(&bad_derivation).is_err());
+
+    let mut noncanonical = source.to_entries();
+    noncanonical[0].public_key.push(' ');
+    assert!(KeyStore::from_entries(&noncanonical).is_err());
 }
