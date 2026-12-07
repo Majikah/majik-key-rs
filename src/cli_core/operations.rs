@@ -84,13 +84,11 @@ pub(crate) fn read_mnemonic_input(
     };
 
     let bytes = Zeroizing::new(read_bytes_with_limit(&resolve_cli_path(file), 128 * 1024)?);
-    let text = Zeroizing::new(
-        String::from_utf8(bytes.to_vec()).map_err(|error| {
-            let mut invalid_bytes = error.into_bytes();
-            invalid_bytes.zeroize();
-            CliError::new("Mnemonic file is not valid UTF-8")
-        })?,
-    );
+    let text = Zeroizing::new(String::from_utf8(bytes.to_vec()).map_err(|error| {
+        let mut invalid_bytes = error.into_bytes();
+        invalid_bytes.zeroize();
+        CliError::new("Mnemonic file is not valid UTF-8")
+    })?);
     let trimmed = text.trim();
 
     if trimmed.starts_with('{') {
