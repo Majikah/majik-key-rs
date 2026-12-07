@@ -10,7 +10,7 @@ use zeroize::{Zeroize, Zeroizing};
 
 use super::errors::{CliError, CliOutcome};
 use super::io::{
-    read_bytes, read_bytes_with_limit, read_text, resolve_cli_path, resolve_output_path,
+    read_bytes, read_bytes_with_limit, resolve_cli_path, resolve_output_path,
     short_fingerprint, slugify, write_json_secure, write_secure_file,
 };
 use super::key::{
