@@ -186,6 +186,17 @@ struct MajikKeyInit {
     store: KeyStore,
 }
 
+fn constant_time_eq(left: &[u8], right: &[u8]) -> bool {
+    if left.len() != right.len() {
+        return false;
+    }
+    let mut difference = 0u8;
+    for (a, b) in left.iter().zip(right) {
+        difference |= a ^ b;
+    }
+    difference == 0
+}
+
 impl MajikKey {
     fn new(init: MajikKeyInit) -> MajikKeyResult<Self> {
         let x_pub: [u8; 32] = init
@@ -527,6 +538,10 @@ impl MajikKey {
 
     /// Parse a MajikKey from JSON text. See [`MajikKey::from_json`].
     pub fn from_json_str(json: &str) -> MajikKeyResult<MajikKey> {
+        const MAX_ACCOUNT_JSON_BYTES: usize = 5 * 1024 * 1024;
+        if json.len() > MAX_ACCOUNT_JSON_BYTES {
+            return Err(MajikKeyError::msg("MajikKey JSON exceeds the 5 MiB input limit"));
+        }
         let parsed: MajikKeyJson = serde_json::from_str(json)
             .map_err(|e| MajikKeyError::with_cause("Failed to parse MajikKey from JSON", e))?;
         Self::from_json(&parsed)
@@ -537,6 +552,7 @@ impl MajikKey {
     ///  - legacy flat JSON (no `keys`) → auto-migrated in memory (no secrets, passphrase or
     ///    mnemonic needed). Re-serialize with `to_json()` to persist the upgraded shape.
     pub fn from_json(parsed: &MajikKeyJson) -> MajikKeyResult<MajikKey> {
+        MajikKeyValidator::validate_json_boundary(parsed)?;
         let store = if let Some(keys) = &parsed.keys {
             for (v, f) in [
                 (&parsed.id, "id"),
@@ -800,22 +816,23 @@ impl MajikKey {
         Ok(self)
     }
 
-    /// Import one validated standalone keypair into this account.
+    /// Import one standalone keypair only when its complete key material is
+    /// reproducible from this account's original BIP-39 mnemonic.
     ///
-    /// The destination account passphrase is used to seal the imported private
-    /// key under the existing Argon2id/AES-256-GCM vault. The account's current
-    /// lock state is preserved.
+    /// The mnemonic proves key provenance; the destination passphrase proves
+    /// authority to modify this encrypted vault. Both checks are required.
+    /// No registry mutation occurs until the mnemonic, account identity,
+    /// imported keypair and encrypted vault have all been verified.
     ///
-    /// Accepts an account-backed or standalone MajikKeypair, JSON input/DTO,
-    /// JSON Value/string, or CBOR bytes. Account-backed handles enforce that
-    /// their source account is unlocked before their private key can be exported.
+    /// The account's current lock state is preserved. The old two-argument
+    /// import form is intentionally unavailable: possession of a valid
+    /// standalone keypair and an account passphrase is not proof of provenance.
     pub fn add_keypair<'a, 'key: 'a>(
         &mut self,
         input: impl Into<MajikKeypairInput<'a, 'key>>,
+        mnemonic: &str,
         passphrase: &str,
     ) -> MajikKeyResult<KeyId> {
-        MajikKeyValidator::validate_passphrase(passphrase, "Passphrase")?;
-
         let imported = input.into().into_standalone()?;
         let id = imported.id;
         let definition = algorithm(id);
@@ -841,30 +858,65 @@ impl MajikKey {
             ));
         }
 
-        let salt = base64_to_array_buffer(&self.salt)?;
-        let aes_key = Self::derive_vault_key(passphrase, &salt, KdfVersion::Argon2id)?;
+        MajikKeyValidator::validate_mnemonic(mnemonic)?;
+        validate_mnemonic_in(mnemonic, self.mnemonic_language)?;
+        MajikKeyValidator::validate_passphrase(passphrase, "Passphrase")?;
 
-        // Verify the destination passphrase against an existing vault secret
-        // before mutating the key store. The temporary plaintext is zeroized.
-        let x_blob = self
+        // Derive all provenance evidence from a zeroizing BIP-39 seed. Neither
+        // a matching keypair fingerprint nor a valid standalone pair alone is
+        // sufficient: compare the complete imported public and private bytes.
+        let seed64 = mnemonic_to_seed(mnemonic, self.mnemonic_language)?;
+        let identity = derive_keys(&seed64[..], &[KeyId::X25519])?;
+        let expected_identity = identity
+            .get(&KeyId::X25519)
+            .ok_or_else(|| MajikKeyError::msg("X25519 identity derivation failed"))?;
+        let x_slot = self
             .store
             .slot(KeyId::X25519)
-            .and_then(|slot| slot.encrypted_secret_key.as_ref())
+            .ok_or_else(|| MajikKeyError::msg("Account has no X25519 identity key"))?;
+        if !constant_time_eq(&expected_identity.public_key, &x_slot.public_key)
+            || fingerprint_from_public_raw(&expected_identity.public_key) != self.fingerprint
+        {
+            return Err(MajikKeyError::msg(
+                "That recovery phrase does not belong to this account",
+            ));
+        }
+
+        let imported_public = imported.public()?;
+        let imported_private = imported.private()?;
+        let derived = derive_keys(&seed64[..], &[id])?;
+        let expected_pair = derived
+            .get(&id)
+            .ok_or_else(|| MajikKeyError::msg(format!("Derivation for \"{id}\" failed")))?;
+        if !constant_time_eq(&expected_pair.public_key, &imported_public)
+            || !constant_time_eq(&expected_pair.secret_key, &imported_private)
+        {
+            return Err(MajikKeyError::msg(format!(
+                "The imported \"{id}\" keypair was not derived from this account's recovery phrase"
+            )));
+        }
+
+        let salt = base64_to_array_buffer(&self.salt)?;
+        let aes_key = Self::derive_vault_key(passphrase, &salt, KdfVersion::Argon2id)?;
+        let x_blob = x_slot
+            .encrypted_secret_key
+            .as_ref()
             .ok_or_else(|| MajikKeyError::msg("Account has no encrypted X25519 key"))?;
         let verified_secret = KeyStore::open(&aes_key, x_blob, "classic:x25519 secret key")?;
-        drop(verified_secret);
+        if !constant_time_eq(&expected_identity.secret_key, &verified_secret) {
+            return Err(MajikKeyError::msg(
+                "The destination vault's X25519 secret does not match its mnemonic-derived identity",
+            ));
+        }
 
-        let public_key = imported.public()?;
-        let private_key = imported.private()?;
-        let encrypted_secret_key = KeyStore::seal(&aes_key, &private_key)?;
         let was_unlocked = self.is_unlocked();
-
+        let encrypted_secret_key = KeyStore::seal(&aes_key, &imported_private)?;
         self.store.add(KeySlot {
             id,
-            public_key,
+            public_key: imported_public,
             encrypted_secret_key: Some(encrypted_secret_key),
             secret_key: if was_unlocked {
-                Some(Zeroizing::new(private_key.to_vec()))
+                Some(Zeroizing::new(imported_private.to_vec()))
             } else {
                 None
             },
@@ -923,18 +975,41 @@ impl MajikKey {
 
         // 2) mnemonic must belong to this account
         let probe = derive_keys(&seed64[..], &[KeyId::X25519])?;
-        if fingerprint_from_public_raw(&probe[&KeyId::X25519].public_key) != self.fingerprint {
+        let expected_identity = &probe[&KeyId::X25519];
+        let x_slot = self.store.slot(KeyId::X25519)
+            .ok_or_else(|| MajikKeyError::msg("Account has no X25519 identity key"))?;
+        if !constant_time_eq(&expected_identity.public_key, &x_slot.public_key)
+            || fingerprint_from_public_raw(&expected_identity.public_key) != self.fingerprint
+        {
             return Err(MajikKeyError::msg(
                 "That mnemonic does not belong to this account",
             ));
         }
 
-        // 3) derive + seal + add
+        // The passphrase and mnemonic must describe the same existing vault.
+        let verified_secret = KeyStore::open(
+            &aes_key,
+            x_slot.encrypted_secret_key.as_deref()
+                .ok_or_else(|| MajikKeyError::msg("Account has no encrypted X25519 key"))?,
+            "classic:x25519 secret key",
+        )?;
+        if !constant_time_eq(&expected_identity.secret_key, &verified_secret) {
+            return Err(MajikKeyError::msg(
+                "The destination vault's X25519 secret does not match its mnemonic-derived identity",
+            ));
+        }
+
+        // Stage every encrypted slot before a single registry mutation. A
+        // failure while deriving or sealing any item leaves the store intact.
         let derived = derive_keys(&seed64[..], &to_add)?;
         let unlocked = self.is_unlocked();
-        for (id, kp) in derived {
-            self.store.add(KeySlot {
-                id,
+        let mut pending = Vec::with_capacity(to_add.len());
+        for id in &to_add {
+            let kp = derived.get(id).ok_or_else(|| {
+                MajikKeyError::msg(format!("Derivation for \"{id}\" failed"))
+            })?;
+            pending.push(KeySlot {
+                id: *id,
                 public_key: kp.public_key.clone(),
                 encrypted_secret_key: Some(KeyStore::seal(&aes_key, &kp.secret_key)?),
                 secret_key: if unlocked {
@@ -942,10 +1017,11 @@ impl MajikKey {
                 } else {
                     None
                 },
-                derivation: algorithm(id).derivation.clone(),
+                derivation: algorithm(*id).derivation.clone(),
                 created_at: Some(crate::core::utils::now_iso8601()),
-            })?;
+            });
         }
+        self.store.add_many(pending)?;
         Ok(to_add)
     }
 
