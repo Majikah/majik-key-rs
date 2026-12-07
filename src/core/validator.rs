@@ -2,6 +2,7 @@
 
 use serde_json::Value;
 
+use crate::core::crypto::constants::KEYS_VERSION;
 use crate::core::error::{MajikKeyError, MajikKeyResult};
 use crate::core::types::MajikKeyJson;
 
