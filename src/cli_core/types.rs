@@ -123,7 +123,7 @@ pub struct ImportArgs {
     pub language: Option<String>,
 
     /// Output format when restoring a native MJKKEY account.
-    #[arg(long, value_parser = ["mjkkey", "json"], default_value = "mjkkey")]
+    #[arg(long = "format", value_parser = ["mjkkey", "json"], default_value = "mjkkey")]
     pub account_format: String,
 }
 
