@@ -25,11 +25,141 @@ const BACKUP_JSON_FILENAME: &str = "backup.json";
 const BACKUP_PNG_FILENAME: &str = "backup.png";
 const README_FILENAME: &str = "IMPORTANT README.txt";
 const MAX_BACKUP_JSON_BYTES: usize = 128 * 1024;
-const MAX_BACKUP_ARCHIVE_BYTES: usize = 32 * 1024 * 1024;
-const MAX_BACKUP_ARCHIVE_ENTRIES: usize = 32;
+const MAX_BACKUP_PNG_BYTES: usize = 8 * 1024 * 1024;
+const MAX_BACKUP_ZIP_BYTES: usize = 16 * 1024 * 1024;
+const MAX_BACKUP_ZIP_ENTRIES: usize = 32;
 const MAX_BACKUP_ENTRY_BYTES: u64 = 8 * 1024 * 1024;
-const MAX_BACKUP_TOTAL_UNCOMPRESSED_BYTES: u64 = 32 * 1024 * 1024;
-const MAX_BACKUP_COMPRESSION_RATIO: u64 = 200;
+const MAX_BACKUP_TOTAL_UNCOMPRESSED_BYTES: u64 = 16 * 1024 * 1024;
+const MAX_BACKUP_COMPRESSION_RATIO: u64 = 100;
+
+fn zip_u16(bytes: &[u8], offset: usize) -> Option<u16> {
+    let end = offset.checked_add(2)?;
+    Some(u16::from_le_bytes(bytes.get(offset..end)?.try_into().ok()?))
+}
+
+fn zip_u32(bytes: &[u8], offset: usize) -> Option<u32> {
+    let end = offset.checked_add(4)?;
+    Some(u32::from_le_bytes(bytes.get(offset..end)?.try_into().ok()?))
+}
+
+/// Validate ZIP end-of-central-directory and central-directory metadata before
+/// ZipArchive is allowed to construct entries or allocate their names.
+fn validate_zip_directory(bytes: &[u8]) -> BackupResult<()> {
+    let invalid = |reason: &str| E::InvalidBackupZip(reason.to_string());
+    if bytes.len() < 22 {
+        return Err(invalid("archive is truncated"));
+    }
+
+    let minimum_offset = bytes.len().saturating_sub(22 + u16::MAX as usize);
+    let mut eocd = None;
+    for offset in (minimum_offset..=bytes.len() - 22).rev() {
+        if zip_u32(bytes, offset) == Some(0x0605_4b50) {
+            let comment_length = zip_u16(bytes, offset + 20)
+                .ok_or_else(|| invalid("archive has a malformed end-of-central-directory record"))?
+                as usize;
+            if offset.checked_add(22 + comment_length) == Some(bytes.len()) {
+                eocd = Some(offset);
+                break;
+            }
+        }
+    }
+    let eocd = eocd.ok_or_else(|| invalid("archive has no valid end-of-central-directory record"))?;
+
+    let disk_number = zip_u16(bytes, eocd + 4).ok_or_else(|| invalid("malformed ZIP directory"))?;
+    let central_disk = zip_u16(bytes, eocd + 6).ok_or_else(|| invalid("malformed ZIP directory"))?;
+    let disk_entries = zip_u16(bytes, eocd + 8).ok_or_else(|| invalid("malformed ZIP directory"))?;
+    let entry_count = zip_u16(bytes, eocd + 10).ok_or_else(|| invalid("malformed ZIP directory"))?;
+    let central_size = zip_u32(bytes, eocd + 12).ok_or_else(|| invalid("malformed ZIP directory"))?;
+    let central_offset = zip_u32(bytes, eocd + 16).ok_or_else(|| invalid("malformed ZIP directory"))?;
+
+    if disk_number != 0
+        || central_disk != 0
+        || disk_entries != entry_count
+        || entry_count == u16::MAX
+        || central_size == u32::MAX
+        || central_offset == u32::MAX
+    {
+        return Err(invalid("multi-disk and ZIP64 archives are not supported"));
+    }
+    if entry_count as usize > MAX_BACKUP_ZIP_ENTRIES {
+        return Err(invalid("archive exceeds the 32-entry limit"));
+    }
+
+    let central_start = central_offset as usize;
+    let central_end = central_start
+        .checked_add(central_size as usize)
+        .filter(|end| *end <= eocd)
+        .ok_or_else(|| invalid("archive central directory is out of bounds"))?;
+
+    let mut offset = central_start;
+    let mut total_uncompressed = 0u64;
+    let mut names = std::collections::HashSet::with_capacity(entry_count as usize);
+
+    for _ in 0..entry_count {
+        let header_end = offset
+            .checked_add(46)
+            .filter(|end| *end <= central_end)
+            .ok_or_else(|| invalid("archive contains a malformed central-directory entry"))?;
+        if zip_u32(bytes, offset) != Some(0x0201_4b50) {
+            return Err(invalid("archive contains a malformed central-directory entry"));
+        }
+
+        let flags = zip_u16(bytes, offset + 8).ok_or_else(|| invalid("malformed ZIP entry"))?;
+        let compressed = zip_u32(bytes, offset + 20).ok_or_else(|| invalid("malformed ZIP entry"))?;
+        let uncompressed = zip_u32(bytes, offset + 24).ok_or_else(|| invalid("malformed ZIP entry"))?;
+        let name_length = zip_u16(bytes, offset + 28).ok_or_else(|| invalid("malformed ZIP entry"))? as usize;
+        let extra_length = zip_u16(bytes, offset + 30).ok_or_else(|| invalid("malformed ZIP entry"))? as usize;
+        let comment_length = zip_u16(bytes, offset + 32).ok_or_else(|| invalid("malformed ZIP entry"))? as usize;
+
+        if name_length == 0
+            || name_length > 1024
+            || compressed == u32::MAX
+            || uncompressed == u32::MAX
+            || flags & 0x0001 != 0
+        {
+            return Err(invalid("archive contains an unsupported or oversized entry"));
+        }
+
+        let name_start = header_end;
+        let name_end = name_start
+            .checked_add(name_length)
+            .filter(|end| *end <= central_end)
+            .ok_or_else(|| invalid("archive contains a malformed entry name"))?;
+        let name = std::str::from_utf8(&bytes[name_start..name_end])
+            .map_err(|_| invalid("archive contains an invalid UTF-8 entry name"))?;
+        if !names.insert(name) {
+            return Err(invalid("archive contains duplicate entry names"));
+        }
+
+        let next = name_end
+            .checked_add(extra_length)
+            .and_then(|end| end.checked_add(comment_length))
+            .filter(|end| *end <= central_end)
+            .ok_or_else(|| invalid("archive central-directory entry is out of bounds"))?;
+
+        let compressed = compressed as u64;
+        let uncompressed = uncompressed as u64;
+        total_uncompressed = total_uncompressed
+            .checked_add(uncompressed)
+            .ok_or_else(|| invalid("archive decompressed size overflow"))?;
+        if uncompressed > MAX_BACKUP_ENTRY_BYTES
+            || total_uncompressed > MAX_BACKUP_TOTAL_UNCOMPRESSED_BYTES
+            || (uncompressed > 0
+                && (compressed == 0
+                    || uncompressed > compressed.saturating_mul(MAX_BACKUP_COMPRESSION_RATIO)))
+        {
+            return Err(invalid(
+                "archive exceeds its decompressed-size or compression-ratio limit",
+            ));
+        }
+        offset = next;
+    }
+
+    if offset != central_end {
+        return Err(invalid("archive central-directory size does not match its entries"));
+    }
+    Ok(())
+}
 
 fn zeroize_json_strings(value: &mut Value) {
     match value {
@@ -95,9 +225,9 @@ impl MajikKeyBackup {
 
     /// Decodes a MajikByte PNG backup and validates the embedded payload.
     pub fn from_png(png: &[u8], codec: &dyn PngCodec) -> BackupResult<Self> {
-        if png.is_empty() || png.len() > MAX_BACKUP_ARCHIVE_BYTES {
+        if png.is_empty() || png.len() > MAX_BACKUP_PNG_BYTES {
             return Err(E::InvalidBackupPng(
-                "backup PNG must be non-empty and no larger than 32 MiB".into(),
+                "backup PNG must be non-empty and no larger than 8 MiB".into(),
             ));
         }
         if !codec.is_valid_png(png) {
@@ -129,16 +259,17 @@ impl MajikKeyBackup {
     /// [`E::BackupIntegrityMismatch`], not silently resolved. `codec` is only
     /// needed to read PNG entries; without one they are skipped (JSON still works).
     pub fn from_zip(bytes: &[u8], codec: Option<&dyn PngCodec>) -> BackupResult<Self> {
-        if bytes.is_empty() || bytes.len() > MAX_BACKUP_ARCHIVE_BYTES {
+        if bytes.is_empty() || bytes.len() > MAX_BACKUP_ZIP_BYTES {
             return Err(E::InvalidBackupZip(
-                "backup archive must be non-empty and no larger than 32 MiB".into(),
+                "backup archive must be non-empty and no larger than 16 MiB".into(),
             ));
         }
+        validate_zip_directory(bytes)?;
         let mut archive = ZipArchive::new(Cursor::new(bytes))
             .map_err(|e| E::InvalidBackupZip(format!("could not open archive ({e})")))?;
-        if archive.len() > MAX_BACKUP_ARCHIVE_ENTRIES {
+        if archive.len() > MAX_BACKUP_ZIP_ENTRIES {
             return Err(E::InvalidBackupZip(format!(
-                "archive contains more than {MAX_BACKUP_ARCHIVE_ENTRIES} entries"
+                "archive contains more than {MAX_BACKUP_ZIP_ENTRIES} entries"
             )));
         }
 
