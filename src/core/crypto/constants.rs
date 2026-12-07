@@ -76,7 +76,7 @@ impl From<KdfVersion> for u8 {
 }
 
 /// Argon2id parameters.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Argon2Params {
     /// memory in KiB
     pub mem_cost_kib: u32,
@@ -88,6 +88,7 @@ pub struct Argon2Params {
     pub output_len: usize,
 }
 
+/// Vault passphrase profile v2: Argon2id, m=64 MiB, t=3, p=4, output=32 bytes.
 pub const ARGON2_PASSPHRASE_PARAMS: Argon2Params = Argon2Params {
     mem_cost_kib: 65536, // 64 MB
     time_cost: 3,
@@ -95,6 +96,7 @@ pub const ARGON2_PASSPHRASE_PARAMS: Argon2Params = Argon2Params {
     output_len: 32,
 };
 
+/// Mnemonic-backup profile v2: Argon2id, m=64 MiB, t=3, p=2, output=32 bytes.
 pub const ARGON2_MNEMONIC_PARAMS: Argon2Params = Argon2Params {
     mem_cost_kib: 65536,
     time_cost: 3,
@@ -110,3 +112,33 @@ pub const PBKDF2_MNEMONIC_ITERATIONS: u32 = 200_000;
 pub const SALT_SIZE: usize = 32;
 /// Schema version of the `keys` array in `MajikKeyJson`.
 pub const KEYS_VERSION: u32 = 1;
+
+
+#[cfg(test)]
+mod crypto_agility_profile_tests {
+    use super::*;
+
+    #[test]
+    fn kdf_profiles_are_purpose_specific_and_immutable() {
+        assert_eq!(
+            ARGON2_PASSPHRASE_PARAMS,
+            Argon2Params {
+                mem_cost_kib: 65_536,
+                time_cost: 3,
+                parallelism: 4,
+                output_len: 32,
+            }
+        );
+        assert_eq!(
+            ARGON2_MNEMONIC_PARAMS,
+            Argon2Params {
+                mem_cost_kib: 65_536,
+                time_cost: 3,
+                parallelism: 2,
+                output_len: 32,
+            }
+        );
+        assert_eq!(PBKDF2_PASSPHRASE_ITERATIONS, 250_000);
+        assert_eq!(PBKDF2_MNEMONIC_ITERATIONS, 200_000);
+    }
+}
