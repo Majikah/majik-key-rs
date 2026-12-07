@@ -603,7 +603,6 @@ mod security_validation_tests {
     }
 }
 
-
 #[cfg(test)]
 mod registry_validation_tests {
     use super::*;
