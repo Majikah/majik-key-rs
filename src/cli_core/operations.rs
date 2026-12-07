@@ -10,7 +10,7 @@ use zeroize::Zeroizing;
 
 use super::errors::{CliError, CliOutcome};
 use super::io::{
-    read_bytes, read_text, read_text_with_limit, resolve_cli_path, resolve_output_path, short_fingerprint, slugify,
+    read_bytes, read_bytes_with_limit, read_text, resolve_cli_path, resolve_output_path, short_fingerprint, slugify,
     write_json_secure, write_secure_file,
 };
 use super::key::{
@@ -83,7 +83,9 @@ pub(crate) fn read_mnemonic_input(
         return Ok((prompt_mnemonic("Recovery phrase: ")?, None));
     };
 
-    let text = Zeroizing::new(read_text_with_limit(&resolve_cli_path(file), 128 * 1024)?);
+    let bytes = Zeroizing::new(read_bytes_with_limit(&resolve_cli_path(file), 128 * 1024)?);
+    let text = Zeroizing::new(String::from_utf8(bytes.to_vec())
+        .map_err(|_| CliError::new("Mnemonic file is not valid UTF-8"))?);
     let trimmed = text.trim();
 
     if trimmed.starts_with('{') {

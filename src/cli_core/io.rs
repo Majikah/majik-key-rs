@@ -225,10 +225,10 @@ pub fn short_fingerprint(fingerprint: &str, length: usize) -> String {
 }
 
 /// First line of stdin, without the line terminator. Used by `--passphrase-stdin`.
-pub fn read_stdin_line() -> CliOutcome<String> {
+pub fn read_stdin_line() -> CliOutcome<zeroize::Zeroizing<String>> {
     let stdin = std::io::stdin();
     let mut input = stdin.lock();
-    let mut line = Vec::with_capacity(128);
+    let mut line = zeroize::Zeroizing::new(Vec::with_capacity(128));
     let mut byte = [0u8; 1];
     loop {
         if input.read(&mut byte)? == 0 || byte[0] == b'\n' {
@@ -244,6 +244,7 @@ pub fn read_stdin_line() -> CliOutcome<String> {
             line.push(byte[0]);
         }
     }
-    String::from_utf8(line)
+    String::from_utf8(line.to_vec())
+        .map(zeroize::Zeroizing::new)
         .map_err(|_| CliError::new("Stdin input is not valid UTF-8"))
 }

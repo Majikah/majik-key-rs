@@ -199,7 +199,7 @@ fn from_non_interactive_source(source: PassphraseSource) -> CliOutcome<Option<Ze
                 "--passphrase-stdin was given but stdin was empty.",
             ));
         }
-        return Ok(Some(Zeroizing::new(line)));
+        return Ok(Some(line));
     }
     let value = env_value(source.env_var);
     if value.as_ref().is_some_and(|secret| secret.len() > MAX_SECRET_INPUT_BYTES) {
