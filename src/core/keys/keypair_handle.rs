@@ -143,8 +143,14 @@ impl<'a> MajikKeypair<'a> {
         input: impl Into<MajikKeypairJsonInput>,
     ) -> MajikKeyResult<MajikKeypair<'static>> {
         let input = input.into();
-        if input.id.as_ref().is_some_and(|id| id.chars().count() > MAX_KEYPAIR_ID_CHARS) {
-            return Err(MajikKeyError::msg("Standalone keypair id exceeds the 128-character limit"));
+        if input
+            .id
+            .as_ref()
+            .is_some_and(|id| id.chars().count() > MAX_KEYPAIR_ID_CHARS)
+        {
+            return Err(MajikKeyError::msg(
+                "Standalone keypair id exceeds the 128-character limit",
+            ));
         }
         let public = input.public.into_secret_bytes("public")?.to_vec();
         let private = input.private.into_secret_bytes("private")?;
@@ -176,10 +182,12 @@ impl<'a> MajikKeypair<'a> {
 
     /// Reconstruct and validate from an already parsed JSON value.
     pub fn from_json_value(input: &Value) -> MajikKeyResult<MajikKeypair<'static>> {
-        let object = input.as_object().ok_or_else(|| {
-            MajikKeyError::msg("Standalone keypair JSON must be an object")
-        })?;
-        if object.keys().any(|key| !matches!(key.as_str(), "id" | "public" | "private"))
+        let object = input
+            .as_object()
+            .ok_or_else(|| MajikKeyError::msg("Standalone keypair JSON must be an object"))?;
+        if object
+            .keys()
+            .any(|key| !matches!(key.as_str(), "id" | "public" | "private"))
             || object.len() < 2
             || !object.contains_key("public")
             || !object.contains_key("private")
@@ -188,25 +196,34 @@ impl<'a> MajikKeypair<'a> {
                 "Standalone keypair JSON must contain only public, private and optional id",
             ));
         }
-        if object.get("id").and_then(Value::as_str)
+        if object
+            .get("id")
+            .and_then(Value::as_str)
             .is_some_and(|id| id.chars().count() > MAX_KEYPAIR_ID_CHARS)
         {
-            return Err(MajikKeyError::msg("Standalone keypair id exceeds the 128-character limit"));
+            return Err(MajikKeyError::msg(
+                "Standalone keypair id exceeds the 128-character limit",
+            ));
         }
         for field in ["public", "private"] {
             let value = object.get(field).expect("required key checked");
             match value {
-                Value::Array(bytes) if !bytes.is_empty() && bytes.len() <= MAX_KEYPAIR_MATERIAL_BYTES => {
+                Value::Array(bytes)
+                    if !bytes.is_empty() && bytes.len() <= MAX_KEYPAIR_MATERIAL_BYTES =>
+                {
                     if bytes.iter().any(|byte| byte.as_u64().is_none_or(|value| value > 255)) {
                         return Err(MajikKeyError::msg(format!(
                             "Standalone keypair {field} must be a dense byte array containing integers from 0 to 255"
                         )));
                     }
                 }
-                Value::String(base64) if !base64.is_empty() && base64.len() <= MAX_KEYPAIR_BASE64_CHARS => {}
-                _ => return Err(MajikKeyError::msg(format!(
-                    "Standalone keypair {field} exceeds the 64 KiB material limit or has an invalid type"
-                ))),
+                Value::String(base64)
+                    if !base64.is_empty() && base64.len() <= MAX_KEYPAIR_BASE64_CHARS => {}
+                _ => {
+                    return Err(MajikKeyError::msg(format!(
+                        "Standalone keypair {field} exceeds the 64 KiB material limit or has an invalid type"
+                    )))
+                }
             }
         }
         let parsed: MajikKeypairJsonInput = serde_json::from_value(input.clone())
@@ -231,10 +248,14 @@ impl<'a> MajikKeypair<'a> {
         private: SecretBytes,
     ) -> MajikKeyResult<MajikKeypair<'static>> {
         if id.is_some_and(|value| value.chars().count() > MAX_KEYPAIR_ID_CHARS) {
-            return Err(MajikKeyError::msg("Standalone keypair id exceeds the 128-character limit"));
+            return Err(MajikKeyError::msg(
+                "Standalone keypair id exceeds the 128-character limit",
+            ));
         }
-        if public.is_empty() || public.len() > MAX_KEYPAIR_MATERIAL_BYTES
-            || private.is_empty() || private.len() > MAX_KEYPAIR_MATERIAL_BYTES
+        if public.is_empty()
+            || public.len() > MAX_KEYPAIR_MATERIAL_BYTES
+            || private.is_empty()
+            || private.len() > MAX_KEYPAIR_MATERIAL_BYTES
         {
             return Err(MajikKeyError::msg(
                 "Standalone keypair material must be non-empty and no larger than 64 KiB per field",
