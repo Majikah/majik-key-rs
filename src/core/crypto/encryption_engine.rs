@@ -39,6 +39,9 @@ pub struct EncryptionIdentity {
     pub ml_dsa_secret_key: SecretBytes,
 }
 
+/// Compatibility facade for deriving the core account identity from a BIP-39 mnemonic.
+///
+/// New derivation logic is defined by the key registry and shared derivation helpers.
 pub struct EncryptionEngine;
 
 impl EncryptionEngine {

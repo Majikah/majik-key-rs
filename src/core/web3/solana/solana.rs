@@ -17,6 +17,9 @@ use crate::core::web3::utils::base58_encode;
 const ED25519_SECRET_KEY_LENGTH: usize = 64;
 const ED25519_SEED_LENGTH: usize = 32;
 
+/// Plaintext Solana Ed25519 keypair material.
+///
+/// The secret uses the 64-byte `seed || public` layout and is held in zeroizing storage.
 pub struct SolanaKeypairMaterial {
     pub public_key: [u8; 32],
     /// 64-byte nacl-format secret key (`seed ‖ public`).
@@ -33,6 +36,10 @@ fn check_len(ed_secret_key: &[u8]) -> MajikKeyResult<()> {
     Ok(())
 }
 
+/// Derive a domain-separated Solana keypair from a 64-byte Ed25519 secret key.
+///
+/// The source message-signing key is not reused directly; a domain-separated
+/// seed is derived using the frozen Majik Solana seed label.
 pub fn derive_solana_keypair_from_ed_secret_key(
     ed_secret_key: &[u8],
 ) -> MajikKeyResult<SolanaKeypairMaterial> {
@@ -84,6 +91,9 @@ pub fn sign_with_solana_material(material: &SolanaKeypairMaterial, message: &[u8
 }
 
 #[derive(Debug, Clone, Copy, Default)]
+/// Controls whether the Solana adapter reuses the account's message-signing key.
+///
+/// Reuse is disabled by default because it couples two application roles to one key.
 pub struct SolanaDerivationOptions {
     /// Reuse the message-signing Ed25519 key as the Solana key (not recommended).
     pub reuse_message_key: bool,

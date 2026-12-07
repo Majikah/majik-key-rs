@@ -53,8 +53,13 @@ const LEGACY_BTC_PATH: &str = "m/84'/1971'/0'/0/0";
 // Standard Ethereum path (SLIP-44 coin 60): MetaMask / Ledger / Trezor compatible.
 const ETH_STANDARD_PATH: &str = "m/44'/60'/0'/0/0";
 
+/// Derived public/private key material staged before it is sealed into the account store.
+///
+/// The private field is zeroizing; treat this value as secret-bearing until dropped.
 pub struct DerivedKeypair {
+    /// Raw public-key bytes.
     pub public_key: Vec<u8>,
+    /// Raw private-key bytes, zeroized when the derived result is dropped.
     pub secret_key: Zeroizing<Vec<u8>>,
 }
 

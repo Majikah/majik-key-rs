@@ -20,6 +20,7 @@ impl MajikKeyBitcoinNamespace {
         self.material.public_key
     }
     /// 32-byte secp256k1 private key (zeroized on drop). Handle with care.
+    /// Borrow the 32-byte plaintext private key. Treat the reference as secret material.
     pub fn private_key(&self) -> &[u8; 32] {
         &self.material.private_key
     }
@@ -28,6 +29,9 @@ impl MajikKeyBitcoinNamespace {
         to_bitcoin_address(&self.material)
     }
     /// WIF string — pastes directly into any standard Bitcoin wallet.
+    /// Export this private key as a plaintext Base58Check WIF string.
+    ///
+    /// **Sensitive:** protect the returned string like the private key itself.
     pub fn get_wif(&self, compressed: Option<bool>) -> String {
         to_wif(&self.material, compressed)
     }

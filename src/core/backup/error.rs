@@ -3,6 +3,10 @@
 
 use thiserror::Error;
 
+/// Failures raised while validating, reading, or writing a mnemonic backup.
+///
+/// Match on a variant to distinguish malformed JSON, PNG, and ZIP payloads
+/// from missing PNG codec support and inconsistent archive contents.
 #[derive(Debug, Error)]
 pub enum MajikKeyBackupError {
     /// A capability the TS lib pulls from an optional peer dependency wasn't supplied
@@ -27,4 +31,5 @@ pub enum MajikKeyBackupError {
     BackupIntegrityMismatch(String),
 }
 
+/// Result type for operations in the backup module.
 pub type BackupResult<T> = Result<T, MajikKeyBackupError>;

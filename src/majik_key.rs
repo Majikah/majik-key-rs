@@ -8,8 +8,10 @@
 //! Differences from TS, all deliberate:
 //!  * **Sync API.** There's no WASM/WebCrypto to await. Argon2id blocks for a few hundred
 //!    ms — call from `spawn_blocking` in async/UI contexts.
-//!  * **`&str` inputs.** Pass `&Zeroizing<String>` freely (deref coercion); the library
-//!    never keeps copies of mnemonics or passphrases, and every derived key is `Zeroizing`.
+//!  * **Borrowed secret inputs.** Pass `&str` values (including `&Zeroizing<String>` via
+//!    deref coercion). Derived private-key buffers use zeroizing storage where practical.
+//!  * **Explicit plaintext exports.** Mnemonic transport objects and standalone keypair
+//!    exports intentionally return plaintext credential material; callers must protect them.
 //!  * **`get_private_key(id)` always takes an id** (no no-arg X25519 overload).
 //!  * Secrets returned to callers are owned `Zeroizing<Vec<u8>>` copies, wiped on drop.
 
@@ -73,18 +75,31 @@ use majik_contact::{MajikContact, MajikContactData, MajikContactMeta};
 /// In-memory identity bundle for an *unlocked* MajikKey (`to_key_identity()`).
 /// Kept for backward compatibility; prefer `get_keypair()` / `get_public_key()` / `get_private_key(id)`.
 pub struct MajikKeyIdentity {
+    /// Account record identifier; for newly created accounts this equals the X25519 fingerprint.
     pub id: MajikKeyFingerprint,
+    /// Raw 32-byte X25519 public key.
     pub public_key: X25519RawKey,
+    /// Base64-encoded SHA-256 fingerprint of the X25519 public key.
     pub fingerprint: MajikKeyFingerprint,
+    /// Plaintext X25519 private key held in zeroizing memory.
     pub private_key: Zeroizing<[u8; 32]>,
+    /// Existing encrypted X25519 private-key blob, including its nonce.
     pub encrypted_private_key: Vec<u8>,
+    /// Base64-encoded account KDF salt.
     pub salt: String,
+    /// Persisted KDF version used to protect the account's key slots.
     pub kdf_version: KdfVersion,
+    /// Optional raw ML-KEM-768 public key.
     pub ml_kem_public_key: Option<Vec<u8>>,
+    /// Optional plaintext ML-KEM-768 secret key held in zeroizing memory.
     pub ml_kem_secret_key: Option<SecretBytes>,
+    /// Optional raw Ed25519 public key.
     pub ed_public_key: Option<Vec<u8>>,
+    /// Optional plaintext Ed25519 secret key held in zeroizing memory.
     pub ed_secret_key: Option<SecretBytes>,
+    /// Optional raw ML-DSA-87 public key.
     pub ml_dsa_public_key: Option<Vec<u8>>,
+    /// Optional plaintext ML-DSA-87 secret key held in zeroizing memory.
     pub ml_dsa_secret_key: Option<SecretBytes>,
     /// @experimental
     pub btc_public_key: Option<Vec<u8>>,
@@ -92,19 +107,27 @@ pub struct MajikKeyIdentity {
     pub btc_secret_key: Option<SecretBytes>,
 }
 
+/// Serializable identity projection for integrations that need the public identity and
+/// the encrypted X25519 vault entry. This is **not** a plaintext key export.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SerializedIdentity {
+    /// Account record identifier.
     pub id: String,
+    /// Base64-encoded X25519 public key.
     pub public_key: MajikKeyAddress,
+    /// Base64-encoded SHA-256 fingerprint of the X25519 public key.
     pub fingerprint: MajikKeyFingerprint,
+    /// Base64-encoded AES-256-GCM blob for the X25519 private key, when present.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub encrypted_private_key: Option<String>,
+    /// Base64-encoded account salt associated with the encrypted private-key blob.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub salt: Option<String>,
 }
 
-/// Options for `create()`, `from_mnemonic_json()` and `import_from_mnemonic_backup()`.
+/// Options controlling mnemonic language and additional stored keypairs for account creation,
+/// mnemonic import, and encrypted-backup recovery.
 #[derive(Debug, Clone, Default)]
 pub struct MajikKeyCreateOptions {
     /// `None` → English (or the language embedded in a `MnemonicJson`).
@@ -115,6 +138,8 @@ pub struct MajikKeyCreateOptions {
     pub derive_bitcoin: bool,
 }
 
+/// Controls whether `to_json_with()` emits the legacy flat compatibility fields
+/// alongside the modern `keys` registry. Defaults to `legacy: true`.
 #[derive(Debug, Clone, Copy)]
 pub struct MajikKeyToJsonOptions {
     /// Also write the pre-registry flat fields (`encryptedMlKemSecretKey`, …) so older
@@ -269,9 +294,11 @@ impl MajikKey {
 
     // ── Getters ──────────────────────────────────────────────────────────────
 
+    /// Account record identifier. For newly created accounts this equals the X25519 fingerprint.
     pub fn id(&self) -> &str {
         &self.id
     }
+    /// Base64-encoded SHA-256 fingerprint of the account's X25519 public key.
     pub fn fingerprint(&self) -> &str {
         &self.fingerprint
     }
@@ -279,30 +306,39 @@ impl MajikKey {
     pub fn public_key(&self) -> &X25519RawKey {
         &self.public_key
     }
+    /// Base64-encoded X25519 public key, available while the account is locked.
     pub fn public_key_base64(&self) -> &str {
         &self.public_key_base64
     }
+    /// User-editable, non-secret account label.
     pub fn label(&self) -> &str {
         &self.label
     }
+    /// BIP-39 wordlist language associated with the account's recovery phrase.
     pub fn mnemonic_language(&self) -> MnemonicLanguage {
         self.mnemonic_language
     }
+    /// Encrypted mnemonic-verification backup blob, serialized as Base64 JSON.
     pub fn backup(&self) -> &str {
         &self.backup
     }
+    /// Account creation timestamp.
     pub fn timestamp(&self) -> Timestamp {
         self.timestamp
     }
+    /// Persisted KDF version used to protect the account's encrypted key slots.
     pub fn kdf_version(&self) -> KdfVersion {
         self.kdf_version
     }
+    /// Whether the account uses the current Argon2id vault profile rather than legacy PBKDF2.
     pub fn is_argon2id(&self) -> bool {
         self.kdf_version == KdfVersion::Argon2id
     }
+    /// Whether decrypted private-key material is currently absent from the key store.
     pub fn is_locked(&self) -> bool {
         !self.store.is_unlocked()
     }
+    /// Whether decrypted private-key material is currently available in the key store.
     pub fn is_unlocked(&self) -> bool {
         self.store.is_unlocked()
     }
@@ -329,6 +365,8 @@ impl MajikKey {
         def.kind == KeyKind::Derived && def.derived_from.is_some_and(|src| self.store.has(src))
     }
 
+    /// Return `true` when every requested key ID is available on this account.
+    /// Derived views count when their stored source key is present.
     pub fn has_keys(&self, ids: &[KeyId]) -> bool {
         ids.iter().all(|i| self.has_key(*i))
     }
@@ -425,6 +463,8 @@ impl MajikKey {
 
     // ── Deprecated per-algorithm getters (wrappers over the registry) ────────
 
+    /// Deprecated compatibility accessor for the ML-KEM-768 public key.
+    /// Use [`MajikKey::get_public_key`] with [`KeyId::MlKem768`] instead.
     #[deprecated(note = "use get_public_key(KeyId::MlKem768)")]
     pub fn ml_kem_public_key(&self) -> Option<Vec<u8>> {
         self.store
@@ -432,14 +472,19 @@ impl MajikKey {
             .ok()
             .map(<[u8]>::to_vec)
     }
+    /// Deprecated borrowed accessor for the live ML-KEM-768 secret key.
+    /// Prefer the owned zeroizing copy returned by [`MajikKey::get_private_key`].
     #[deprecated(note = "use get_private_key(KeyId::MlKem768)")]
     pub fn ml_kem_secret_key(&self) -> Option<&[u8]> {
         self.store.peek_secret_key(KeyId::MlKem768)
     }
+    /// Deprecated ML-KEM presence check. Use [`MajikKey::has_key`] instead.
     #[deprecated(note = "use has_key(KeyId::MlKem768)")]
     pub fn has_ml_kem(&self) -> bool {
         self.store.has(KeyId::MlKem768)
     }
+    /// Deprecated compatibility accessor for the Ed25519 public key.
+    /// Use [`MajikKey::get_public_key`] instead.
     #[deprecated(note = "use get_public_key(KeyId::Ed25519)")]
     pub fn ed_public_key(&self) -> Option<Vec<u8>> {
         self.store
@@ -447,6 +492,8 @@ impl MajikKey {
             .ok()
             .map(<[u8]>::to_vec)
     }
+    /// Deprecated compatibility accessor for the ML-DSA-87 public key.
+    /// Use [`MajikKey::get_public_key`] instead.
     #[deprecated(note = "use get_public_key(KeyId::MlDsa87)")]
     pub fn ml_dsa_public_key(&self) -> Option<Vec<u8>> {
         self.store
@@ -454,10 +501,14 @@ impl MajikKey {
             .ok()
             .map(<[u8]>::to_vec)
     }
+    /// Deprecated check for the legacy Ed25519 + ML-DSA-87 signing pair.
+    /// Use [`MajikKey::has_keys`] with the relevant IDs instead.
     #[deprecated(note = "use has_keys(&[KeyId::Ed25519, KeyId::MlDsa87])")]
     pub fn has_signing_keys(&self) -> bool {
         self.store.has(KeyId::Ed25519) && self.store.has(KeyId::MlDsa87)
     }
+    /// Deprecated compatibility accessor for the stored Bitcoin public key.
+    /// Use [`MajikKey::get_public_key`] with [`KeyId::Btc`] instead.
     #[deprecated(note = "use get_public_key(KeyId::Btc)")]
     pub fn btc_public_key(&self) -> Option<Vec<u8>> {
         self.store
@@ -465,11 +516,14 @@ impl MajikKey {
             .ok()
             .map(<[u8]>::to_vec)
     }
+    /// Deprecated Bitcoin presence check. Use [`MajikKey::has_key`] instead.
     #[deprecated(note = "use has_key(KeyId::Btc)")]
     pub fn has_bitcoin(&self) -> bool {
         self.store.has(KeyId::Btc)
     }
 
+    /// Deprecated ML-KEM-768 secret-key export. Returns an owned zeroizing copy.
+    /// Use [`MajikKey::get_private_key`] instead.
     #[deprecated(note = "use get_private_key(KeyId::MlKem768)")]
     pub fn get_ml_kem_secret_key(&self) -> MajikKeyResult<SecretBytes> {
         Ok(Zeroizing::new(
@@ -480,6 +534,8 @@ impl MajikKey {
             .to_vec(),
         ))
     }
+    /// Deprecated Ed25519 secret-key export. Returns an owned zeroizing copy.
+    /// Use [`MajikKey::get_private_key`] instead.
     #[deprecated(note = "use get_private_key(KeyId::Ed25519)")]
     pub fn get_ed_secret_key(&self) -> MajikKeyResult<SecretBytes> {
         Ok(Zeroizing::new(
@@ -490,6 +546,8 @@ impl MajikKey {
             .to_vec(),
         ))
     }
+    /// Deprecated ML-DSA-87 secret-key export. Returns an owned zeroizing copy.
+    /// Use [`MajikKey::get_private_key`] instead.
     #[deprecated(note = "use get_private_key(KeyId::MlDsa87)")]
     pub fn get_ml_dsa_secret_key(&self) -> MajikKeyResult<SecretBytes> {
         Ok(Zeroizing::new(
@@ -500,10 +558,14 @@ impl MajikKey {
             .to_vec(),
         ))
     }
+    /// Deprecated Bitcoin secret-key export. Returns an owned zeroizing copy.
+    /// Use [`MajikKey::get_private_key`] instead.
     #[deprecated(note = "use get_private_key(KeyId::Btc)")]
     pub fn get_btc_secret_key(&self) -> MajikKeyResult<SecretBytes> {
         Ok(Zeroizing::new(self.require_secret(KeyId::Btc, Some("No Bitcoin secret key — add it with add_keys(&[KeyId::Btc], mnemonic, passphrase)."))?.to_vec()))
     }
+    /// Deprecated Base64 X25519 secret-key export. The returned string contains plaintext key material.
+    /// Prefer [`MajikKey::get_private_key`] and keep the returned bytes in zeroizing storage.
     #[deprecated(note = "use get_private_key(KeyId::X25519)")]
     pub fn get_private_key_base64(&self) -> MajikKeyResult<Zeroizing<String>> {
         Ok(Zeroizing::new(array_to_base64(
@@ -842,6 +904,15 @@ impl MajikKey {
 
     // ── MnemonicJSON ─────────────────────────────────────────────────────────
 
+    /// Export a plaintext mnemonic transport object for account recovery or transfer.
+    ///
+    /// The account must be unlocked. The returned `MnemonicJson` contains the recovery
+    /// words and may contain the supplied passphrase in plaintext; it is not safe for
+    /// unencrypted persistence.
+    ///
+    /// # Arguments
+    /// * `mnemonic` — original BIP-39 recovery phrase for this account.
+    /// * `passphrase` — optional plaintext passphrase to include in the transport object.
     pub fn to_mnemonic_json(
         &self,
         mnemonic: &str,
@@ -867,6 +938,11 @@ impl MajikKey {
         })
     }
 
+    /// Re-create an account from a parsed plaintext `MnemonicJson` transport object.
+    ///
+    /// Validates the phrase using the explicitly selected language or the language
+    /// embedded in the document, then derives a fresh Argon2id-protected account.
+    /// The returned account is unlocked.
     pub fn from_mnemonic_json(
         json: &MnemonicJson,
         passphrase: &str,
@@ -906,6 +982,11 @@ impl MajikKey {
         Self::create(&mnemonic, passphrase, label, &opts)
     }
 
+    /// Parse and import a plaintext `MnemonicJson` document from JSON text.
+    ///
+    /// The serialized input is size-bounded and the returned account is unlocked.
+    /// Treat the input as a secret because it contains the recovery phrase and may
+    /// also contain a plaintext passphrase.
     pub fn from_mnemonic_json_str(
         json: &str,
         passphrase: &str,
@@ -941,12 +1022,21 @@ impl MajikKey {
 
     // ── UPDATE ───────────────────────────────────────────────────────────────
 
+    /// Replace the non-secret display label after validating its length.
+    ///
+    /// Returns the account for method chaining.
     pub fn update_label(&mut self, new_label: &str) -> MajikKeyResult<&mut Self> {
         MajikKeyValidator::validate_label(Some(new_label))?;
         self.label = new_label.to_string();
         Ok(self)
     }
 
+    /// Re-encrypt every stored private-key blob under a fresh salt and the current
+    /// Argon2id vault profile.
+    ///
+    /// Requires an unlocked account and a valid current passphrase. The operation
+    /// commits only after all supported ciphertexts have been successfully resealed;
+    /// the account remains unlocked and the new passphrase protects future unlocks.
     pub fn update_passphrase(
         &mut self,
         current_passphrase: &str,
@@ -1189,6 +1279,10 @@ impl MajikKey {
 
     // ── LOCK / UNLOCK ────────────────────────────────────────────────────────
 
+    /// Drop and zeroize store-owned decrypted secret buffers, leaving the account locked.
+    ///
+    /// Caller-owned secret copies remain the caller's responsibility. Returns the
+    /// account for method chaining.
     pub fn lock(&mut self) -> &mut Self {
         self.store.lock();
         self
@@ -1222,6 +1316,11 @@ impl MajikKey {
         Ok(self)
     }
 
+    /// Check whether `passphrase` authenticates the stored X25519 ciphertext.
+    ///
+    /// Does not unlock the account or retain decrypted key material. Returns `false`
+    /// for malformed account salt, unsupported derivation, missing ciphertext, or
+    /// authentication failure.
     pub fn verify(&self, passphrase: &str) -> bool {
         let Ok(salt) = base64_to_array_buffer(&self.salt) else {
             return false;
@@ -1329,6 +1428,10 @@ impl MajikKey {
         self.to_json_with(&MajikKeyToJsonOptions::default())
     }
 
+    /// Serialize the safe account representation with explicit legacy-field control.
+    ///
+    /// The registry is always emitted. Set `options.legacy` to `false` to omit
+    /// the pre-registry flat compatibility fields.
     pub fn to_json_with(&self, options: &MajikKeyToJsonOptions) -> MajikKeyJson {
         let mut j = MajikKeyJson {
             id: self.id.clone(),
@@ -1359,6 +1462,9 @@ impl MajikKey {
         j
     }
 
+    /// Serialize the safe account JSON snapshot to text.
+    ///
+    /// `pretty` selects indented output; secret keys remain encrypted in either form.
     pub fn to_json_string(&self, pretty: bool) -> MajikKeyResult<String> {
         let j = self.to_json();
         Ok(if pretty {
@@ -1370,6 +1476,10 @@ impl MajikKey {
 
     // ── UTILITY ──────────────────────────────────────────────────────────────
 
+    /// Generate a BIP-39 mnemonic from OS-provided cryptographic entropy.
+    ///
+    /// `strength` must be `128` (12 words) or `256` (24 words). The selected
+    /// language controls both the wordlist and word separator.
     pub fn generate_mnemonic(strength: u32, language: MnemonicLanguage) -> MajikKeyResult<String> {
         if strength != 128 && strength != 256 {
             return Err(MajikKeyError::msg("Strength must be 128 or 256"));
@@ -1423,6 +1533,10 @@ impl MajikKey {
         .map_err(|e| MajikKeyError::with_cause("Failed to build MajikContact", e))
     }
 
+    /// Build the legacy in-memory identity bundle for an unlocked account.
+    ///
+    /// This compatibility projection includes plaintext secret material in zeroizing
+    /// wrappers. Prefer the registry accessors for new integrations.
     pub fn to_key_identity(&self) -> MajikKeyResult<MajikKeyIdentity> {
         if self.is_locked() {
             return Err(MajikKeyError::msg(
@@ -1461,6 +1575,10 @@ impl MajikKey {
         })
     }
 
+    /// Build the legacy serializable identity projection for an unlocked account.
+    ///
+    /// The X25519 private-key field remains encrypted; this object is not a standalone
+    /// plaintext keypair export.
     pub fn to_serialized_identity(&self) -> MajikKeyResult<SerializedIdentity> {
         if self.is_locked() {
             return Err(MajikKeyError::msg(
@@ -1480,6 +1598,10 @@ impl MajikKey {
         })
     }
 
+    /// Construct the integrity-checked Majik Message device identity for `user`.
+    ///
+    /// Validates the supplied user reference and derives the contact data from this
+    /// account's public identity. The account does not need to be unlocked.
     pub fn to_majik_message_identity(
         &self,
         user: &MajikUserRef,
@@ -1497,6 +1619,10 @@ impl MajikKey {
 
     // ── BACKUP ───────────────────────────────────────────────────────────────
 
+    /// Create a mnemonic-encrypted recovery backup for this unlocked account.
+    ///
+    /// The original BIP-39 mnemonic is required and is used to derive the backup
+    /// encryption key. The returned string is encrypted backup data, not the mnemonic.
     pub fn export_mnemonic_backup(&self, mnemonic: &str) -> MajikKeyResult<String> {
         if self.is_locked() {
             return Err(MajikKeyError::msg(
@@ -1829,7 +1955,9 @@ impl MajikKey {
         )
     }
 
-    /// @experimental WIF export of the stored (domain-separated) Bitcoin key.
+    /// @experimental Export the stored Bitcoin private key as a plaintext WIF string.
+    ///
+    /// **Sensitive:** protect the returned string like the private key itself.
     pub fn get_bitcoin_wif(&self, compressed: Option<bool>) -> MajikKeyResult<String> {
         Ok(to_wif(
             &self.get_bitcoin_keypair_material(None)?,
@@ -1870,7 +1998,9 @@ impl MajikKey {
         })
     }
 
-    /// @experimental 0x-prefixed private key hex, for wallet "import private key".
+    /// @experimental Export the Ethereum private key as plaintext `0x`-prefixed hex.
+    ///
+    /// **Sensitive:** the returned string is not zeroizing; protect it like the private key itself.
     pub fn get_ethereum_private_key_hex(&self) -> MajikKeyResult<String> {
         Ok(to_ethereum_private_key_hex(
             &self.get_ethereum_keypair_material()?,
@@ -1915,6 +2045,8 @@ impl MajikKey {
 #[doc(hidden)]
 impl MajikKey {
     /// Test helper: is a stored slot present for `id`?
+    /// Check whether the underlying store contains a physically stored slot for `id`.
+    /// Unlike [`MajikKey::has_key`], this does not treat derived views as available.
     pub fn store_has(&self, id: KeyId) -> bool {
         self.store.has(id)
     }

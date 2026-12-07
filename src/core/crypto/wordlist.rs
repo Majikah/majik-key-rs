@@ -8,6 +8,9 @@ use serde::{Deserialize, Serialize};
 use crate::core::error::{MajikKeyError, MajikKeyResult};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+/// BIP-39 wordlist language identifiers supported by this crate.
+///
+/// The serialized variants match the TypeScript account format.
 pub enum MnemonicLanguage {
     #[default]
     #[serde(rename = "en")]
@@ -33,6 +36,7 @@ pub enum MnemonicLanguage {
 }
 
 impl MnemonicLanguage {
+    /// All supported wordlist languages in stable display order.
     pub const ALL: [MnemonicLanguage; 10] = [
         Self::En,
         Self::Fr,
@@ -62,6 +66,7 @@ impl MnemonicLanguage {
         }
     }
 
+    /// Convert this crate's language identifier to the corresponding `bip39` wordlist.
     pub fn to_bip39(self) -> bip39::Language {
         match self {
             Self::En => bip39::Language::English,

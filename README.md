@@ -61,6 +61,7 @@ The Rust crate intentionally mirrors the portable account model used by the Type
     - [Instance methods](#instance-methods)
     - [Registry methods](#registry-methods)
     - [Serialization and integration](#serialization-and-integration)
+    - [MJKKEY binary account files](#mjkkey-binary-account-files)
     - [Getters](#getters)
     - [Web3 methods](#web3-methods)
     - [Deprecated compatibility methods](#deprecated-compatibility-methods)
@@ -202,10 +203,10 @@ Or add it manually:
 
 ```toml
 [dependencies]
-majik-key = "1.0"
+majik-key = "1.2.0"
 ```
 
-The crate is a native Rust library:
+The crate is a native Rust library and requires Rust 1.89 or newer (the declared MSRV):
 
 ```rust
 use majik_key::{KeyId, MajikKey, MajikKeyCreateOptions, MnemonicLanguage};
@@ -267,8 +268,8 @@ Each key is addressed by a namespaced `KeyId`.
 | pq (signature) | `KeyId::MlDsa87`                                  | ML-DSA-87                      | ✅ Core — always created      |
 | pq (signature) | `KeyId::MlDsa44`, `KeyId::MlDsa65`                | ML-DSA-44 / 65                 | ✅ Stable, opt-in             |
 | pq (signature) | `KeyId::SlhDsa...`                                | SLH-DSA parameter sets         | ✅ Stable, opt-in             |
-| pq (signature) | `KeyId::Falcon512`, `KeyId::Falcon1024`           | Falcon                         | 🧪 Experimental               |
-| web3           | `KeyId::Btc`                                      | Bitcoin / secp256k1, BIP-32/84 | 🧪 Experimental, opt-in       |
+| pq (signature) | `KeyId::Falcon512`, `KeyId::Falcon1024`           | Round-3 Falcon                 | ⚠️ TypeScript-only compatibility; not enableable in Rust |
+| web3           | `KeyId::Btc`                                      | Bitcoin / secp256k1, BIP-32 HD derivation | 🧪 Experimental, opt-in       |
 | web3           | `KeyId::Eth`                                      | Ethereum / secp256k1, BIP-44   | 🧪 Experimental, opt-in       |
 | web3           | `KeyId::Sol`                                      | Solana / Ed25519-derived       | 🧪 Experimental, derived view |
 | pq (KEM)       | `KeyId::Hqc128`, `KeyId::Hqc192`, `KeyId::Hqc256` | HQC                            | ⏳ Reserved                   |
@@ -415,7 +416,7 @@ let result = tokio::task::spawn_blocking(move || {
 .await??;
 ```
 
-The crate itself does **not** require Tokio.
+The crate itself does **not** require Tokio. The declared minimum supported Rust version is 1.89.
 
 ### Zeroized secret material
 
@@ -454,7 +455,7 @@ The equivalent JSON APIs are `to_json()` (byte arrays), `to_json_base64()` (base
 
 An omitted namespace is inferred only when the keypair unambiguously matches one supported algorithm. For example, secp256k1 material cannot distinguish `web3:btc` from `web3:eth`, and an Ed25519-format pair cannot distinguish `classic:ed25519` from the derived `web3:sol` view. These imports must supply an explicit `id`. Every import checks the actual public/private relationship; matching key lengths alone are not accepted.
 
-The Rust port rejects standalone Falcon imports because it does not currently implement the Round-3 Falcon validator used by the TypeScript package. This is intentional: it does not accept opaque Falcon material based only on key sizes. Existing newer/unsupported registry entries continue to be preserved in account JSON as opaque data.
+The Rust port cannot enable or derive Falcon keypairs and rejects standalone Falcon imports because it does not implement the Round-3 Falcon validator used by the TypeScript package. Existing TypeScript-created Falcon entries are retained as opaque compatibility records, not treated as validated or usable Rust keypairs. If an encrypted opaque record is present, passphrase rotation/resealing is blocked rather than risking data loss. Other newer/unsupported registry entries are likewise preserved as opaque data where supported by the account format.
 
 \`add_keypair()` accepts a borrowed `MajikKeypair`, JSON input/DTO/value/string, or CBOR bytes. It requires the destination account's original BIP-39 mnemonic, its current passphrase, and an Argon2id account. It re-derives the account X25519 identity and imported namespace keypair, compares both public and private material, and verifies the decrypted vault X25519 secret against the mnemonic-derived secret before changing the registry. It rejects duplicate IDs and derived views, preserves the destination account's lock state, and fails closed when the mnemonic is missing or belongs to another account.
 
@@ -464,7 +465,7 @@ The Rust port rejects standalone Falcon imports because it does not currently im
 
 ## Backward compatibility & recovery
 
-The Rust crate is designed around the same portable account format used by Majik Key's TypeScript implementation.
+The Rust crate is designed around the same portable account formats used by Majik Key's TypeScript implementation, including registry JSON and the native MJKKEY v1 binary container.
 
 | Existing data                        | Rust behavior                                                                                             |
 | :----------------------------------- | :-------------------------------------------------------------------------------------------------------- |
@@ -665,9 +666,9 @@ Web3 support is included in the registry but should be treated as experimental. 
 
 | Chain    | Key material         | Opt in with                          | Notes                               |
 | :------- | :------------------- | :----------------------------------- | :---------------------------------- |
-| Bitcoin  | Stored secp256k1 key | `KeyId::Btc`                         | Majik domain-separated default path |
-| Ethereum | Stored secp256k1 key | `KeyId::Eth`                         | Standard BIP-44 path                |
-| Solana   | Derived Ed25519 view | Always available when Ed25519 exists | No additional stored secret         |
+| Bitcoin  | Stored secp256k1 key | `KeyId::Btc`                         | Opt-in; Majik domain-separated BIP-32 path |
+| Ethereum | Stored secp256k1 key | `KeyId::Eth`                         | Opt-in; standard BIP-44 path                 |
+| Solana   | Derived Ed25519 view | Derived from core Ed25519 key        | No additional stored secret; key material requires unlock |
 
 ### Bitcoin
 
@@ -730,8 +731,9 @@ The following is the public API exposed by the `MajikKey` implementation. Rust c
 | `MajikKey::create(mnemonic, passphrase, label, options)`                              | Create an Argon2id-protected account. Core four are always derived; optional keys come from `options.keys`. Returns unlocked. |
 | `MajikKey::from_json(parsed)`                                                         | Load an account from `MajikKeyJson`. Starts locked. Accepts registry and legacy flat shapes.                                  |
 | `MajikKey::from_json_str(json)`                                                       | Parse JSON text and load an account. Starts locked.                                                                           |
-| `MajikKey::from_mnemonic_json(json, passphrase, label, options)`                      | Re-create an account from a mnemonic transport structure.                                                                     |
-| `MajikKey::from_mnemonic_json_str(json, passphrase, label, options)`                  | Parse mnemonic JSON text and re-create the account.                                                                           |
+| `MajikKey::from_mjkkey(bytes)`                                                        | Parse a complete MJKKEY v1 container. Returns a locked account; call `unlock()` explicitly.                                      |
+| `MajikKey::from_mnemonic_json(json, passphrase, label, options)`                      | Re-create an account from a plaintext mnemonic transport structure. Returns unlocked.                                                                     |
+| `MajikKey::from_mnemonic_json_str(json, passphrase, label, options)`                  | Parse plaintext mnemonic JSON text and re-create the account. Returns unlocked.                                                                           |
 | `MajikKey::import_from_mnemonic_backup(backup, mnemonic, passphrase, label, options)` | Verify an encrypted mnemonic backup, then re-derive and re-encrypt the account under the supplied passphrase.                 |
 | `MajikKey::from_dangerous_json(parsed)`                                               | Reconstruct an unlocked account from raw private key material. **Dangerous.**                                                 |
 | `MajikKey::generate_mnemonic(strength, language)`                                     | Generate a 12-word (`128`) or 24-word (`256`) BIP-39 mnemonic.                                                                |
@@ -746,10 +748,10 @@ The following is the public API exposed by the `MajikKey` implementation. Rust c
 | `unlock(passphrase)`                  | Derive the vault key and decrypt the account's stored key slots atomically.                            |
 | `lock()`                              | Purge unlocked secret material from the key store.                                                     |
 | `verify(passphrase)`                  | Check whether a passphrase can decrypt the account without unlocking it.                               |
-| `update_passphrase(current, new)`     | Re-encrypt every stored secret under a fresh salt and Argon2id.                                        |
+| `update_passphrase(current, new)`     | Requires an unlocked account; re-encrypts every stored secret under a fresh salt and Argon2id.                                        |
 | `migrate(passphrase)`                 | Upgrade a legacy PBKDF2 account to Argon2id without changing the passphrase.                           |
 | `add_keys(ids, mnemonic, passphrase)` | Derive and add missing keys from the original mnemonic.                                                |
-| `add_keypair(pair_or_json_or_cbor, passphrase)` | Validate and add one standalone stored keypair; preserve the account lock state. |
+| `add_keypair(pair_or_json_or_cbor, mnemonic, passphrase)` | Verify the imported pair is reproducible from the original mnemonic, then add it; preserve lock state. |
 | `update_label(new_label)`             | Change the human-readable account label.                                                               |
 | `with_auto_lock(operation)`           | Run an operation on an already unlocked account and always lock afterward, even if the closure panics. |
 
@@ -782,6 +784,51 @@ The following is the public API exposed by the `MajikKey` implementation. Rust c
 | `to_serialized_identity()`                 | Export an unlocked serialized identity bundle containing the encrypted X25519 secret representation.                               |
 | `to_majik_message_identity(user, options)` | Format the key for Majik Message integration.                                                                                      |
 | `export_mnemonic_backup(mnemonic)`         | Create an encrypted backup string that can be verified/decrypted only with the corresponding mnemonic.                             |
+| `to_mjkkey()` / `to_mjkkey_bytes()`         | Export the encrypted account as a complete MJKKEY binary file. Locks the source account before serialization.                    |
+
+### MJKKEY binary account files
+
+The native `.mjkkey` format wraps an existing account snapshot in a fixed 12-byte header and a deterministic CBOR payload. The header is `[magic: 6 bytes][container version: 1 byte][reserved flags: 1 byte][payload length: 4-byte big-endian integer]`, followed by the CBOR payload. Binary cryptographic fields are encoded as native CBOR byte strings. The complete file preserves the account's existing AES-256-GCM encrypted private-key blobs and encrypted mnemonic-verification backup; it does not contain plaintext private keys or the plaintext mnemonic.
+
+```rust
+use majik_key::{MajikKey, MajikKeyMJKKEY};
+
+// Export locks the source account before serialization.
+let file_bytes = key.to_mjkkey()?;
+
+// Import parses and validates the complete container but leaves the account locked.
+let mut restored = MajikKey::from_mjkkey(&file_bytes)?;
+restored.unlock(passphrase)?;
+
+// Work with the format codec directly when needed.
+let artifact = MajikKeyMJKKEY::from_bytes(&file_bytes)?;
+let cbor_payload = artifact.to_cbor()?; // payload only, without the 12-byte header
+let complete_file = artifact.to_bytes()?; // header + payload
+```
+
+`MajikKey::from_mjkkey()` accepts the complete binary container as a byte slice and always returns a locked account. `MajikKey::to_mjkkey()` and its `to_mjkkey_bytes()` alias lock the source before reading account data, including when encoding fails. `MajikKeyMJKKEY` exposes `from_json()`, `from_cbor()`, `from_bytes()`, `to_json()`, `to_cbor()`, `to_bytes()`, `media_type()`, and `file_extension()` for lower-level format handling.
+
+MJKKEY validates framing, deterministic CBOR, schema, and size bounds; it does **not** authenticate the file's creator, prove account ownership, or add a digital signature. The account passphrase remains necessary to unlock and authenticate the encrypted secrets. MJKKEY serialization is not an encryption step: it preserves the account's existing encrypted blobs.
+
+The Rust crate does not include a MajikByte PNG codec; applications that need PNG backup interoperability can provide an implementation through `PngCodec`.
+
+Standalone keypair export is separate from account serialization. `MajikKeypair::to_json()`, `to_json_base64()`, and `to_cbor()` include plaintext private-key bytes; these formats are **not encrypted backups**. Their import counterparts validate key material and pair correspondence, but the caller must protect the exported private bytes.
+
+### Portable mnemonic backup utilities
+
+`MajikKeyBackup` validates and reads/writes recovery-phrase backup documents. Unlike a MJKKEY account file, a `MajikKeyBackup` payload contains the BIP-39 recovery words in plaintext (and can also contain a plaintext passphrase). Treat every backup object, clone, JSON export, ZIP entry, and PNG payload as a recovery credential.
+
+| API | Purpose |
+| :--- | :--- |
+| `MajikKeyBackup::create(CreateBackupParams)` | Build a bounded backup document from a phrase or pre-split words. |
+| `from_json(&Value)` / `from_json_str(&str)` | Validate and load a JSON backup document. |
+| `from_png(bytes, codec)` | Decode a MajikByte PNG through a host-provided `PngCodec`. |
+| `from_zip(bytes, codec)` | Read a ZIP containing `backup.json` and/or `backup.png`; rejects conflicting payload identities. |
+| `to_json()` / `seed()` / `seed_phrase()` | Return copies of the plaintext backup data; protect the returned values. |
+| `to_png(codec)` | Encode the backup through a host-provided MajikByte PNG codec. |
+| `to_zip(codec, options)` | Write `backup.json`, an explanatory README, and optionally `backup.png`. |
+
+Structural validation enforces field and size limits; it does not replace language-aware BIP-39 checksum validation when restoring an account through `MajikKey::from_mnemonic_json()` or `import_from_mnemonic_backup()`.
 
 ### Getters
 
@@ -814,14 +861,14 @@ let metadata = key.metadata();
 
 | Function                                | Description                                                                                                                   |
 | :-------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------- |
-| `web3()`                                | Experimental aggregate namespace; requires an Ed25519-derived Solana capability and may include stored Bitcoin/Ethereum keys. |
+| `web3()`                                | Experimental aggregate namespace. Requires an unlocked account with Ed25519 material; includes Bitcoin/Ethereum only when those optional keys are stored. |
 | `has_bitcoin_keypair()`                 | True when Bitcoin secret material is currently available in memory.                                                           |
 | `get_bitcoin_keypair_material(options)` | Get the stored Bitcoin key material.                                                                                          |
-| `get_bitcoin_wif(compressed)`           | Export the stored Bitcoin key as WIF.                                                                                         |
+| `get_bitcoin_wif(compressed)`           | Export the stored Bitcoin private key as a plaintext WIF string (**sensitive**). Requires an unlocked account.                                                                                         |
 | `has_ethereum()`                        | Check whether the account stores an Ethereum key. Works while locked.                                                         |
 | `get_ethereum_address()`                | Return the EIP-55 Ethereum address. Public-only.                                                                              |
 | `get_ethereum_keypair_material()`       | Return raw Ethereum key material. Requires unlocked account.                                                                  |
-| `get_ethereum_private_key_hex()`        | Return the private key as `0x...` hex. Requires unlocked account.                                                             |
+| `get_ethereum_private_key_hex()`        | Export the private key as plaintext `0x...` hex (**sensitive**). Requires unlocked account.                                                             |
 | `has_solana_keypair()`                  | True when an Ed25519 secret is currently available for Solana derivation.                                                     |
 | `get_solana_keypair_material(options)`  | Derive Solana keypair material on demand.                                                                                     |
 | `get_solana_address(options)`           | Return the Base58 Solana address.                                                                                             |
@@ -1192,6 +1239,7 @@ For Argon2id accounts, the crate derives one vault key per relevant vault operat
 - Keep the crate and cryptographic dependencies current.
 - Use standard Web3 derivation paths only when you explicitly want wallet interoperability.
 - Treat `Zeroizing` values as secrets even though their drop behavior is safer.
+- Treat standalone keypair JSON, Base64 JSON, and CBOR exports as plaintext private-key files; do not store or transmit them without an appropriate protection layer.
 
 ### ❌ Don't
 

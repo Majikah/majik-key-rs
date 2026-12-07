@@ -39,7 +39,13 @@ enum KeypairSource<'a> {
     },
 }
 
+/// Borrowed account-backed keypair handle or owned standalone keypair.
+///
+/// Account-backed handles borrow the owning `MajikKey`, so Rust prevents that
+/// account from being mutably borrowed or locked while the handle is alive.
+/// Standalone imports own their private bytes in zeroizing storage.
 pub struct MajikKeypair<'a> {
+    /// Namespaced algorithm identifier represented by this handle.
     pub id: KeyId,
     source: KeypairSource<'a>,
 }
@@ -63,18 +69,23 @@ impl<'a> MajikKeypair<'a> {
     pub fn algorithm(&self) -> KeyId {
         self.id
     }
+    /// Return the registry family for this key.
     pub fn family(&self) -> KeyFamily {
         algorithm(self.id).family
     }
+    /// Return the registered cryptographic purpose for this key.
     pub fn purpose(&self) -> KeyPurpose {
         algorithm(self.id).purpose
     }
+    /// Return the maturity status assigned by the registry.
     pub fn status(&self) -> KeyStatus {
         algorithm(self.id).status
     }
+    /// Return whether the registry models this key as stored or derived.
     pub fn kind(&self) -> KeyKind {
         algorithm(self.id).kind
     }
+    /// Whether private material can currently be read through this handle.
     pub fn is_unlocked(&self) -> bool {
         match &self.source {
             KeypairSource::Account(key) => key.is_unlocked(),
@@ -90,6 +101,7 @@ impl<'a> MajikKeypair<'a> {
         }
     }
 
+    /// Return the public-key bytes encoded as standard Base64 text.
     pub fn public_base64(&self) -> MajikKeyResult<String> {
         Ok(array_to_base64(&self.public()?))
     }
@@ -384,11 +396,17 @@ impl<'a, 'key> MajikKeypairInput<'a, 'key> {
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
+/// Non-secret registry inventory record returned by `MajikKey::list_keys()`.
 pub struct KeyInfo {
+    /// Namespaced algorithm identifier.
     pub id: KeyId,
+    /// Registry family containing the algorithm.
     pub family: KeyFamily,
+    /// Cryptographic purpose assigned by the registry.
     pub purpose: KeyPurpose,
+    /// Whether the key is stored or represented as an on-demand derived view.
     pub kind: KeyKind,
+    /// Registry maturity status.
     pub status: KeyStatus,
     /// `None` for derived views while locked.
     #[serde(skip_serializing_if = "Option::is_none")]

@@ -132,14 +132,22 @@ fn validate_entry_extensions(entry: &KeyEntryJson) -> MajikKeyResult<()> {
     Ok(())
 }
 
+/// One stored registry slot containing public bytes, encrypted secret bytes, and metadata.
+///
+/// `secret_key` is populated only while the owning store is unlocked and uses
+/// zeroizing storage; it is absent from serialized JSON.
 pub struct KeySlot {
+    /// Namespaced algorithm identifier for this slot.
     pub id: KeyId,
+    /// Raw public-key bytes. These are not secret and are available while locked.
     pub public_key: Vec<u8>,
     /// `IV(12) ‖ AES-256-GCM ciphertext`. Absent for public-only entries.
     pub encrypted_secret_key: Option<Vec<u8>>,
     /// Raw secret. Present ONLY while the store is unlocked.
     pub secret_key: Option<SecretBytes>,
+    /// Frozen derivation metadata persisted with the registry entry.
     pub derivation: KeyDerivation,
+    /// Optional ISO 8601 creation timestamp.
     pub created_at: Option<String>,
 }
 
@@ -163,6 +171,10 @@ impl<'a> VaultKeys<'a> {
     pub fn split(x25519: &'a [u8; 32], rest: Option<&'a [u8; 32]>) -> Self {
         Self { x25519, rest }
     }
+    /// Select the vault key associated with a stored key ID.
+    ///
+    /// X25519 always uses the primary key; other IDs require the secondary key
+    /// in split legacy mode.
     pub fn key_for(&self, id: KeyId) -> MajikKeyResult<&'a [u8; 32]> {
         if id == KeyId::X25519 {
             Ok(self.x25519)
@@ -175,20 +187,32 @@ impl<'a> VaultKeys<'a> {
 
 /// The flat, pre-registry JSON fields (a subset of `MajikKeyJson`).
 #[derive(Debug, Clone, Default)]
+/// Projection of the pre-registry flat compatibility fields in account JSON.
 pub struct LegacyKeyJson {
+    /// Base64-encoded X25519 public key.
     pub public_key: String,
+    /// Base64-encoded AES-256-GCM encrypted X25519 private key.
     pub encrypted_private_key: Option<String>,
+    /// Base64-encoded ML-KEM-768 public key.
     pub ml_kem_public_key: Option<String>,
+    /// Base64-encoded encrypted ML-KEM-768 secret key.
     pub encrypted_ml_kem_secret_key: Option<String>,
+    /// Base64-encoded Ed25519 public key.
     pub ed_public_key: Option<String>,
+    /// Base64-encoded encrypted Ed25519 secret key.
     pub encrypted_ed_secret_key: Option<String>,
+    /// Base64-encoded ML-DSA-87 public key.
     pub ml_dsa_public_key: Option<String>,
+    /// Base64-encoded encrypted ML-DSA-87 secret key.
     pub encrypted_ml_dsa_secret_key: Option<String>,
+    /// Base64-encoded experimental Bitcoin public key.
     pub btc_public_key: Option<String>,
+    /// Base64-encoded experimental encrypted Bitcoin private key.
     pub encrypted_btc_secret_key: Option<String>,
 }
 
 impl LegacyKeyJson {
+    /// Copy the legacy flat fields from a parsed account JSON value.
     pub fn from_majik_json(j: &MajikKeyJson) -> Self {
         Self {
             public_key: j.public_key.clone(),
@@ -267,6 +291,10 @@ const LEGACY_IDS: [KeyId; 5] = [
     KeyId::Btc,
 ];
 
+/// In-memory owner of account key slots and their unlocked secret buffers.
+///
+/// The store retains opaque future registry entries for round-trip compatibility;
+/// passphrase rotation is refused when an unknown encrypted secret cannot be validated.
 #[derive(Default)]
 pub struct KeyStore {
     slots: BTreeMap<KeyId, KeySlot>,
@@ -288,6 +316,10 @@ impl KeyStore {
         Ok(out)
     }
 
+    /// Authenticate and decrypt an `IV || AES-256-GCM ciphertext` blob.
+    ///
+    /// Returns zeroizing plaintext bytes and reports authentication failures as
+    /// `DecryptionFailed` with the supplied field label.
     pub fn open(aes_key: &[u8; 32], blob: &[u8], label: &str) -> MajikKeyResult<SecretBytes> {
         if blob.len() < MIN_GCM_BLOB_BYTES
             || blob.len() > MAX_KEY_MATERIAL_BYTES + MIN_GCM_BLOB_BYTES
@@ -494,15 +526,19 @@ impl KeyStore {
 
     // ── queries ──────────────────────────────────────────────────────────────
 
+    /// Whether decrypted secret buffers are currently retained by the store.
     pub fn is_unlocked(&self) -> bool {
         self.unlocked
     }
+    /// Check whether a concrete stored slot exists for `id`.
     pub fn has(&self, id: KeyId) -> bool {
         self.slots.contains_key(&id)
     }
+    /// Check whether every requested ID has a concrete stored slot.
     pub fn has_all(&self, ids: &[KeyId]) -> bool {
         ids.iter().all(|i| self.has(*i))
     }
+    /// Return requested IDs that do not have concrete stored slots.
     pub fn missing(&self, ids: &[KeyId]) -> Vec<KeyId> {
         ids.iter().copied().filter(|i| !self.has(*i)).collect()
     }
@@ -513,13 +549,16 @@ impl KeyStore {
             .filter(|id| self.slots.contains_key(id))
             .collect()
     }
+    /// Whether a preserved unknown registry entry contains an encrypted secret blob.
     pub fn has_opaque_secrets(&self) -> bool {
         self.opaque.iter().any(|e| e.encrypted_secret_key.is_some())
     }
+    /// Borrow a stored slot without exposing mutable access to its buffers.
     pub fn slot(&self, id: KeyId) -> Option<&KeySlot> {
         self.slots.get(&id)
     }
 
+    /// Borrow public-key bytes for a concrete stored slot, even while locked.
     pub fn get_public_key(&self, id: KeyId) -> MajikKeyResult<&[u8]> {
         self.slots
             .get(&id)
@@ -527,6 +566,9 @@ impl KeyStore {
             .ok_or_else(|| MajikKeyError::KeyNotFound(id.to_string()))
     }
 
+    /// Borrow secret bytes from an unlocked slot.
+    ///
+    /// Prefer the account API's owned `SecretBytes` copy when independent ownership is needed.
     pub fn get_secret_key(&self, id: KeyId) -> MajikKeyResult<&[u8]> {
         let s = self
             .slots
@@ -650,6 +692,7 @@ impl KeyStore {
         Ok(())
     }
 
+    /// Drop every store-owned decrypted secret buffer and mark the store locked.
     pub fn lock(&mut self) {
         for s in self.slots.values_mut() {
             s.secret_key = None; // Zeroizing wipes on drop
@@ -696,6 +739,7 @@ impl KeyStore {
         Ok(out)
     }
 
+    /// Atomically replace all encrypted slot blobs after validating a complete reseal set.
     pub fn commit_reseal(&mut self, blobs: BTreeMap<KeyId, Vec<u8>>) -> MajikKeyResult<()> {
         let expected: std::collections::BTreeSet<KeyId> = self
             .slots
@@ -802,6 +846,7 @@ impl KeyStore {
 
     // ── serialization ────────────────────────────────────────────────────────
 
+    /// Serialize known slots and preserved opaque entries into registry JSON form.
     pub fn to_entries(&self) -> Vec<KeyEntryJson> {
         let mut out: Vec<KeyEntryJson> = self
             .ids()

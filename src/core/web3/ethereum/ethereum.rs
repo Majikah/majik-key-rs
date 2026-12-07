@@ -13,6 +13,10 @@ use zeroize::Zeroizing;
 use crate::core::error::{MajikKeyError, MajikKeyResult};
 use crate::core::web3::ethereum::types::EthereumSignature;
 
+/// Plaintext Ethereum secp256k1 keypair material.
+///
+/// The private key is held in zeroizing storage. Ethereum support is experimental;
+/// validate signing, recovery, and custody requirements before production use.
 pub struct EthereumKeypairMaterial {
     /// 32-byte secp256k1 private key.
     pub private_key: Zeroizing<[u8; 32]>,
@@ -74,6 +78,10 @@ pub fn ethereum_address_from_public_key(public_key: &[u8]) -> MajikKeyResult<Str
     Ok(to_checksum_address(&lower))
 }
 
+/// Export the raw private key as a `0x`-prefixed hexadecimal string.
+///
+/// **Sensitive:** the returned `String` contains plaintext private-key material
+/// and is not zeroizing. Avoid logging, persisting, or sharing it.
 pub fn to_ethereum_private_key_hex(material: &EthereumKeypairMaterial) -> String {
     hex0x(&*material.private_key)
 }
@@ -119,6 +127,9 @@ pub fn sign_ethereum_hash(
     })
 }
 
+/// Hash a message using the EIP-191 personal-message prefix and sign the resulting digest.
+///
+/// Returns the recoverable signature components (`r`, `s`, `v`) and serialized form.
 pub fn sign_ethereum_message(
     material: &EthereumKeypairMaterial,
     message: &[u8],

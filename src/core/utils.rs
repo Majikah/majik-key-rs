@@ -21,31 +21,38 @@ const B64: GeneralPurpose = GeneralPurpose::new(
         .with_decode_padding_mode(DecodePaddingMode::Indifferent),
 );
 
+/// Encode raw bytes as standard padded Base64 text.
 pub fn array_to_base64(data: &[u8]) -> String {
     B64.encode(data)
 }
 
+/// Encode a byte slice as Base64 using the account serialization helper.
 pub fn array_buffer_to_base64(data: &[u8]) -> String {
     B64.encode(data)
 }
 
+/// Decode padded or unpadded Base64 text into an owned byte vector.
 pub fn base64_to_uint8array(base64: &str) -> MajikKeyResult<Vec<u8>> {
     Ok(B64.decode(base64.trim())?)
 }
 
+/// Decode Base64 text into an owned byte vector for legacy API compatibility.
 pub fn base64_to_array_buffer(base64: &str) -> MajikKeyResult<Vec<u8>> {
     base64_to_uint8array(base64)
 }
 
+/// Decode Base64 text and interpret the resulting bytes as UTF-8.
 pub fn base64_to_utf8(base64: &str) -> MajikKeyResult<String> {
     String::from_utf8(base64_to_uint8array(base64)?)
         .map_err(|_| crate::core::error::MajikKeyError::msg("Base64 payload is not valid UTF-8"))
 }
 
+/// Encode a UTF-8 string as standard padded Base64 text.
 pub fn utf8_to_base64(s: &str) -> String {
     B64.encode(s.as_bytes())
 }
 
+/// Concatenate two byte slices into a newly allocated vector.
 pub fn concat_uint8_arrays(a: &[u8], b: &[u8]) -> Vec<u8> {
     let mut out = Vec::with_capacity(a.len() + b.len());
     out.extend_from_slice(a);
@@ -84,6 +91,7 @@ pub fn now_iso8601() -> String {
     format_iso8601(jiff::Timestamp::now())
 }
 
+/// Format a timestamp using the account JSON's millisecond ISO 8601 representation.
 pub fn format_iso8601(ts: jiff::Timestamp) -> String {
     ts.strftime("%Y-%m-%dT%H:%M:%S%.3fZ").to_string()
 }
