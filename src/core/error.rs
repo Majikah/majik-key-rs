@@ -85,7 +85,7 @@ impl MajikKeyError {
     }
 
     /// Create an error for a cryptographic operation that cannot be completed safely.
-    pub fn crypto(message: impl Into<String>) {
+    pub fn crypto(message: impl Into<String>) -> Self {
         Self::Crypto(message.into())
     }
 }
