@@ -11,6 +11,7 @@ use zeroize::Zeroizing;
 use crate::core::error::{MajikKeyError, MajikKeyResult};
 use crate::core::keys::key_id::{KeyFamily, KeyId};
 use crate::core::keys::keypair_cbor;
+use crate::core::keys::keypair_types::MAX_KEYPAIR_MATERIAL_BYTES;
 use crate::core::keys::keypair_types::{
     MajikKeypairBase64Json, MajikKeypairBytesInput, MajikKeypairJson, MajikKeypairJsonInput,
 };
@@ -18,6 +19,10 @@ use crate::core::keys::keypair_validator::validate_keypair_material;
 use crate::core::keys::registry::algorithm;
 use crate::core::keys::types::{KeyKind, KeyPurpose, KeyStatus};
 use crate::core::types::SecretBytes;
+
+const MAX_KEYPAIR_JSON_BYTES: usize = 1024 * 1024;
+const MAX_KEYPAIR_ID_CHARS: usize = 128;
+const MAX_KEYPAIR_BASE64_CHARS: usize = MAX_KEYPAIR_MATERIAL_BYTES.div_ceil(3) * 4;
 use crate::core::utils::array_to_base64;
 use crate::majik_key::MajikKey;
 
@@ -138,6 +143,9 @@ impl<'a> MajikKeypair<'a> {
         input: impl Into<MajikKeypairJsonInput>,
     ) -> MajikKeyResult<MajikKeypair<'static>> {
         let input = input.into();
+        if input.id.as_ref().is_some_and(|id| id.chars().count() > MAX_KEYPAIR_ID_CHARS) {
+            return Err(MajikKeyError::msg("Standalone keypair id exceeds the 128-character limit"));
+        }
         let public = input.public.into_secret_bytes("public")?.to_vec();
         let private = input.private.into_secret_bytes("private")?;
         Self::from_material(input.id.as_deref(), public, private)
@@ -146,6 +154,9 @@ impl<'a> MajikKeypair<'a> {
     /// Reconstruct and strictly validate a borrowed JSON input without
     /// converting secret bytes through an ordinary temporary Vec.
     pub fn from_json_ref(input: &MajikKeypairJsonInput) -> MajikKeyResult<MajikKeypair<'static>> {
+        if input.id.as_ref().is_some_and(|id| id.chars().count() > MAX_KEYPAIR_ID_CHARS) {
+            return Err(MajikKeyError::msg("Standalone keypair id exceeds the 128-character limit"));
+        }
         let public = input.public.copy_to_secret_bytes("public")?.to_vec();
         let private = input.private.copy_to_secret_bytes("private")?;
         Self::from_material(input.id.as_deref(), public, private)
@@ -153,6 +164,11 @@ impl<'a> MajikKeypair<'a> {
 
     /// Reconstruct and validate from JSON text.
     pub fn from_json_str(input: &str) -> MajikKeyResult<MajikKeypair<'static>> {
+        if input.is_empty() || input.len() > MAX_KEYPAIR_JSON_BYTES {
+            return Err(MajikKeyError::msg(
+                "Standalone keypair JSON must be non-empty and no larger than 1 MiB",
+            ));
+        }
         let parsed: MajikKeypairJsonInput = serde_json::from_str(input)
             .map_err(|e| MajikKeyError::with_cause("Failed to parse standalone keypair JSON", e))?;
         Self::from_json(parsed)
@@ -160,6 +176,39 @@ impl<'a> MajikKeypair<'a> {
 
     /// Reconstruct and validate from an already parsed JSON value.
     pub fn from_json_value(input: &Value) -> MajikKeyResult<MajikKeypair<'static>> {
+        let object = input.as_object().ok_or_else(|| {
+            MajikKeyError::msg("Standalone keypair JSON must be an object")
+        })?;
+        if object.keys().any(|key| !matches!(key.as_str(), "id" | "public" | "private"))
+            || object.len() < 2
+            || !object.contains_key("public")
+            || !object.contains_key("private")
+        {
+            return Err(MajikKeyError::msg(
+                "Standalone keypair JSON must contain only public, private and optional id",
+            ));
+        }
+        if object.get("id").and_then(Value::as_str)
+            .is_some_and(|id| id.chars().count() > MAX_KEYPAIR_ID_CHARS)
+        {
+            return Err(MajikKeyError::msg("Standalone keypair id exceeds the 128-character limit"));
+        }
+        for field in ["public", "private"] {
+            let value = object.get(field).expect("required key checked");
+            match value {
+                Value::Array(bytes) if !bytes.is_empty() && bytes.len() <= MAX_KEYPAIR_MATERIAL_BYTES => {
+                    if bytes.iter().any(|byte| byte.as_u64().is_none_or(|value| value > 255)) {
+                        return Err(MajikKeyError::msg(format!(
+                            "Standalone keypair {field} must be a dense byte array containing integers from 0 to 255"
+                        )));
+                    }
+                }
+                Value::String(base64) if !base64.is_empty() && base64.len() <= MAX_KEYPAIR_BASE64_CHARS => {}
+                _ => return Err(MajikKeyError::msg(format!(
+                    "Standalone keypair {field} exceeds the 64 KiB material limit or has an invalid type"
+                ))),
+            }
+        }
         let parsed: MajikKeypairJsonInput = serde_json::from_value(input.clone())
             .map_err(|e| MajikKeyError::with_cause("Invalid standalone keypair JSON", e))?;
         Self::from_json(parsed)
@@ -167,6 +216,11 @@ impl<'a> MajikKeypair<'a> {
 
     /// Reconstruct and validate from CBOR bytes.
     pub fn from_cbor(input: &[u8]) -> MajikKeyResult<MajikKeypair<'static>> {
+        if input.is_empty() || input.len() > keypair_cbor::MAX_KEYPAIR_CBOR_BYTES {
+            return Err(MajikKeyError::msg(
+                "Standalone keypair CBOR must be non-empty and no larger than 256 KiB",
+            ));
+        }
         let decoded = keypair_cbor::decode(input)?;
         Self::from_material(decoded.id.as_deref(), decoded.public, decoded.private)
     }
@@ -176,6 +230,16 @@ impl<'a> MajikKeypair<'a> {
         public: Vec<u8>,
         private: SecretBytes,
     ) -> MajikKeyResult<MajikKeypair<'static>> {
+        if id.is_some_and(|value| value.chars().count() > MAX_KEYPAIR_ID_CHARS) {
+            return Err(MajikKeyError::msg("Standalone keypair id exceeds the 128-character limit"));
+        }
+        if public.is_empty() || public.len() > MAX_KEYPAIR_MATERIAL_BYTES
+            || private.is_empty() || private.len() > MAX_KEYPAIR_MATERIAL_BYTES
+        {
+            return Err(MajikKeyError::msg(
+                "Standalone keypair material must be non-empty and no larger than 64 KiB per field",
+            ));
+        }
         let (id, public, private) = validate_keypair_material(id, public, private)?;
         Ok(Self::standalone(id, public, private))
     }
@@ -258,6 +322,13 @@ impl<'a, 'key> MajikKeypairInput<'a, 'key> {
             Self::JsonString(value) => MajikKeypair::from_json_str(value),
             Self::Cbor(bytes) => MajikKeypair::from_cbor(bytes),
             Self::JsonBytes(value) => {
+                if value.public.len() > MAX_KEYPAIR_MATERIAL_BYTES
+                    || value.private.len() > MAX_KEYPAIR_MATERIAL_BYTES
+                {
+                    return Err(MajikKeyError::msg(
+                        "Standalone keypair material exceeds the 64 KiB per-field limit",
+                    ));
+                }
                 let id = value.id.to_string();
                 MajikKeypair::from_material(
                     Some(&id),
@@ -266,6 +337,13 @@ impl<'a, 'key> MajikKeypairInput<'a, 'key> {
                 )
             }
             Self::Base64Json(value) => {
+                if value.public.len() > MAX_KEYPAIR_BASE64_CHARS
+                    || value.private.len() > MAX_KEYPAIR_BASE64_CHARS
+                {
+                    return Err(MajikKeyError::msg(
+                        "Standalone keypair base64 exceeds the 64 KiB per-field limit",
+                    ));
+                }
                 let id = value.id.to_string();
                 let public = MajikKeypairBytesInput::Base64(Zeroizing::new(value.public.clone()))
                     .into_secret_bytes("public")?;
