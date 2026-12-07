@@ -95,6 +95,10 @@ fn ts_registry_account_roundtrips_and_passphrase_rotation_preserves_secrets() {
     let mut future_schema = account["json"].clone();
     future_schema["keysVersion"] = 99.into();
     assert!(MajikKey::from_json_str(&future_schema.to_string()).is_err());
+
+    let mut zero_schema = account["json"].clone();
+    zero_schema["keysVersion"] = 0.into();
+    assert!(MajikKey::from_json_str(&zero_schema.to_string()).is_err());
 }
 
 #[test]
