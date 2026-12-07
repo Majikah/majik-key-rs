@@ -1390,8 +1390,7 @@ impl MajikKey {
         }
         let backup_kdf = KdfVersion::try_from(parsed.backup_kdf_version.unwrap_or(1))
             .map_err(MajikKeyError::msg)?;
-        let backup_salt = backup_salt_for(parsed.backup_salt_version)
-            .map_err(MajikKeyError::msg)?;
+        backup_salt_for(parsed.backup_salt_version).map_err(MajikKeyError::msg)?;
         if backup_kdf == KdfVersion::Pbkdf2
             && parsed.backup_salt_version.is_some()
             && parsed.backup_salt_version != Some(crate::core::crypto::constants::BackupSaltVersion::LEGACY)
