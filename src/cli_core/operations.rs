@@ -10,7 +10,7 @@ use zeroize::Zeroizing;
 
 use super::errors::{CliError, CliOutcome};
 use super::io::{
-    read_bytes, read_text, resolve_cli_path, resolve_output_path, short_fingerprint, slugify,
+    read_bytes, read_text, read_text_with_limit, resolve_cli_path, resolve_output_path, short_fingerprint, slugify,
     write_json_secure, write_secure_file,
 };
 use super::key::{
@@ -76,21 +76,21 @@ fn confirm_dangerous(fingerprint: &str, yes: bool) -> CliOutcome<()> {
 }
 
 /// Mnemonic from a file (plain text or MnemonicJSON), env var, or hidden prompt.
-fn read_mnemonic_input(
+pub(crate) fn read_mnemonic_input(
     mnemonic_file: Option<&str>,
 ) -> CliOutcome<(Zeroizing<String>, Option<String>)> {
     let Some(file) = mnemonic_file else {
         return Ok((prompt_mnemonic("Recovery phrase: ")?, None));
     };
 
-    let text = Zeroizing::new(read_text(&resolve_cli_path(file))?);
+    let text = Zeroizing::new(read_text_with_limit(&resolve_cli_path(file), 128 * 1024)?);
     let trimmed = text.trim();
 
     if trimmed.starts_with('{') {
         if let Ok(parsed) = serde_json::from_str::<Value>(trimmed) {
             if let Some(seed) = parsed.get("seed").and_then(Value::as_array) {
                 let words: Vec<&str> = seed.iter().filter_map(Value::as_str).collect();
-                let mnemonic = Zeroizing::new(normalize_mnemonic(&words.join(" ")));
+                let mnemonic = Zeroizing::new(normalize_mnemonic(&words.join(" "))?);
                 assert_mnemonic_shape(&mnemonic)?;
                 let language = parsed
                     .get("language")
@@ -101,7 +101,7 @@ fn read_mnemonic_input(
         }
     }
 
-    let mnemonic = Zeroizing::new(normalize_mnemonic(trimmed));
+    let mnemonic = Zeroizing::new(normalize_mnemonic(trimmed)?);
     assert_mnemonic_shape(&mnemonic)?;
     Ok((mnemonic, None))
 }

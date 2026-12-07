@@ -10,7 +10,9 @@
 
 use std::io::{IsTerminal, Write};
 
-use zeroize::Zeroizing;
+use zeroize::{Zeroize, Zeroizing};
+
+const MAX_SECRET_INPUT_BYTES: usize = 4096;
 
 use super::errors::{CliError, CliOutcome};
 use super::io::read_stdin_line;
@@ -81,7 +83,7 @@ fn read_hidden_tty(message: &str) -> CliOutcome<Zeroizing<String>> {
 
     let stdin = std::io::stdin();
     let mut input = stdin.lock();
-    let mut bytes: Vec<u8> = Vec::new();
+    let mut bytes = Zeroizing::new(Vec::<u8>::new());
     let mut byte = [0u8; 1];
 
     loop {
@@ -111,7 +113,7 @@ fn read_hidden_tty(message: &str) -> CliOutcome<Zeroizing<String>> {
         }
     }
 
-    String::from_utf8(bytes)
+    String::from_utf8(bytes.to_vec())
         .map(Zeroizing::new)
         .map_err(|_| CliError::new("Input was not valid UTF-8."))
 }
@@ -123,7 +125,13 @@ fn read_hidden_tty(message: &str) -> CliOutcome<Zeroizing<String>> {
     let _ = std::io::stderr().flush();
 
     match rpassword::read_password() {
-        Ok(value) => Ok(Zeroizing::new(value)),
+        Ok(mut value) if value.len() <= MAX_SECRET_INPUT_BYTES => Ok(Zeroizing::new(value)),
+        Ok(mut value) => {
+            value.zeroize();
+            Err(CliError::new(format!(
+                "Secret input exceeds the {MAX_SECRET_INPUT_BYTES}-byte limit."
+            )))
+        }
         Err(e) if e.kind() == std::io::ErrorKind::Interrupted => Err(CliError::cancelled()),
         Err(e) => Err(e.into()),
     }
@@ -186,7 +194,13 @@ fn from_non_interactive_source(source: PassphraseSource) -> CliOutcome<Option<Ze
         }
         return Ok(Some(Zeroizing::new(line)));
     }
-    Ok(env_value(source.env_var))
+    let value = env_value(source.env_var);
+    if value.as_ref().is_some_and(|secret| secret.len() > MAX_SECRET_INPUT_BYTES) {
+        return Err(CliError::new(format!(
+            "Secret input exceeds the {MAX_SECRET_INPUT_BYTES}-byte limit."
+        )));
+    }
+    Ok(value)
 }
 
 fn no_source_error(source: PassphraseSource) -> CliError {
@@ -246,11 +260,17 @@ pub fn get_new_passphrase(
 }
 
 /// Normalise a typed/pasted mnemonic: lowercase, single spaces.
-pub fn normalize_mnemonic(raw: &str) -> String {
-    raw.split_whitespace()
+pub fn normalize_mnemonic(raw: &str) -> CliOutcome<String> {
+    if raw.len() > MAX_SECRET_INPUT_BYTES {
+        return Err(CliError::new(format!(
+            "Recovery phrase exceeds the {MAX_SECRET_INPUT_BYTES}-byte input limit."
+        )));
+    }
+    Ok(raw
+        .split_whitespace()
         .map(str::to_lowercase)
         .collect::<Vec<_>>()
-        .join(" ")
+        .join(" "))
 }
 
 pub fn assert_mnemonic_shape(mnemonic: &str) -> CliOutcome<()> {
@@ -276,7 +296,7 @@ pub fn prompt_mnemonic(message: &str) -> CliOutcome<Zeroizing<String>> {
         None => read_hidden(message)?,
     };
 
-    let mnemonic = Zeroizing::new(normalize_mnemonic(&raw));
+    let mnemonic = Zeroizing::new(normalize_mnemonic(&raw)?);
     assert_mnemonic_shape(&mnemonic)?;
     Ok(mnemonic)
 }

@@ -298,6 +298,10 @@ pub struct KeypairImportArgs {
     #[arg(long, value_parser = ["json", "cbor"])]
     pub format: Option<String>,
 
+    /// Account recovery phrase file (plain text or MnemonicJSON); otherwise hidden prompt/env.
+    #[arg(long, value_name = "PATH")]
+    pub mnemonic_file: Option<String>,
+
     #[command(flatten)]
     pub write: WriteArgs,
 
