@@ -518,7 +518,6 @@ impl KeyStore {
     }
 }
 
-
 #[cfg(test)]
 mod security_validation_tests {
     use super::*;
@@ -527,14 +526,13 @@ mod security_validation_tests {
     fn x25519_public(secret: &[u8; 32]) -> Vec<u8> {
         let mut basepoint = [0u8; 32];
         basepoint[0] = 9;
-        MontgomeryPoint(basepoint).mul_clamped(*secret).to_bytes().to_vec()
+        MontgomeryPoint(basepoint)
+            .mul_clamped(*secret)
+            .to_bytes()
+            .to_vec()
     }
 
-    fn x25519_slot(
-        public_key: Vec<u8>,
-        secret_key: &[u8; 32],
-        vault_key: &[u8; 32],
-    ) -> KeySlot {
+    fn x25519_slot(public_key: Vec<u8>, secret_key: &[u8; 32], vault_key: &[u8; 32]) -> KeySlot {
         KeySlot {
             id: KeyId::X25519,
             public_key,
@@ -602,5 +600,50 @@ mod security_validation_tests {
         assert!(store.attach_secrets(secrets).is_err());
         assert!(!store.is_unlocked());
         assert!(store.peek_secret_key(KeyId::X25519).is_none());
+    }
+}
+
+
+#[cfg(test)]
+mod registry_validation_tests {
+    use super::*;
+
+    #[test]
+    fn known_key_derivation_metadata_must_match_the_registry() {
+        let mut derivation = algorithm(KeyId::X25519).derivation.clone();
+        derivation.version += 1;
+        let entry = KeyEntryJson {
+            id: KeyId::X25519.to_string(),
+            public_key: array_to_base64(&[0x11; 32]),
+            encrypted_secret_key: None,
+            derivation,
+            created_at: None,
+            extra: Default::default(),
+        };
+
+        assert!(KeyStore::from_entries(&[entry]).is_err());
+    }
+
+    #[test]
+    fn unknown_future_key_entries_are_preserved_without_interpretation() {
+        let entry = KeyEntryJson {
+            id: "pq:future-signature-v1".into(),
+            public_key: "opaque-public-material".into(),
+            encrypted_secret_key: Some("opaque-ciphertext".into()),
+            derivation: KeyDerivation {
+                scheme: "future-kdf-v9".into(),
+                version: 9,
+                info: Some("future/context".into()),
+                path: None,
+                note: Some("future metadata".into()),
+                extra: Default::default(),
+            },
+            created_at: Some("future-time-format".into()),
+            extra: Default::default(),
+        };
+
+        let store = KeyStore::from_entries(std::slice::from_ref(&entry)).expect("opaque entry");
+        assert_eq!(store.to_entries(), vec![entry]);
+        assert!(store.has_opaque_secrets());
     }
 }
