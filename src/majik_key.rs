@@ -747,7 +747,10 @@ impl MajikKey {
             salt: b.salt.clone(),
             backup: b.backup.clone(),
             label: Some(b.label.clone()),
-            timestamp: b.timestamp.parse().map_err(|_| MajikKeyError::InvalidJson("invalid timestamp".into()))?,
+            timestamp: b
+                .timestamp
+                .parse()
+                .map_err(|_| MajikKeyError::InvalidJson("invalid timestamp".into()))?,
             kdf_version: KdfVersion::try_from(b.kdf_version.unwrap_or(2))
                 .map_err(MajikKeyError::msg)?,
             mnemonic_language: b.mnemonic_language.unwrap_or_default(),
@@ -1425,9 +1428,12 @@ impl MajikKey {
         backup_salt_for(parsed.backup_salt_version).map_err(MajikKeyError::msg)?;
         if backup_kdf == KdfVersion::Pbkdf2
             && parsed.backup_salt_version.is_some()
-            && parsed.backup_salt_version != Some(crate::core::crypto::constants::BackupSaltVersion::LEGACY)
+            && parsed.backup_salt_version
+                != Some(crate::core::crypto::constants::BackupSaltVersion::LEGACY)
         {
-            return Err(MajikKeyError::msg("PBKDF2 backups require the legacy backup salt version"));
+            return Err(MajikKeyError::msg(
+                "PBKDF2 backups require the legacy backup salt version",
+            ));
         }
 
         // Verify the mnemonic is correct before the expensive re-derivation.
@@ -1513,12 +1519,12 @@ impl MajikKey {
             || MajikKeyError::msg("Failed to decrypt backup — invalid mnemonic or corrupted data");
 
         let key = match kdf {
-            KdfVersion::Argon2id => {
-                derive_key_from_mnemonic_argon2(
-                    mnemonic,
-                    backup_salt_for(salt_version).map_err(MajikKeyError::msg)?.as_bytes(),
-                )?
-            }
+            KdfVersion::Argon2id => derive_key_from_mnemonic_argon2(
+                mnemonic,
+                backup_salt_for(salt_version)
+                    .map_err(MajikKeyError::msg)?
+                    .as_bytes(),
+            )?,
             // PBKDF2 backups predate salt versioning: always the legacy salt.
             KdfVersion::Pbkdf2 => {
                 derive_key_from_mnemonic(mnemonic, LEGACY_MAJIK_MNEMONIC_SALT.as_bytes())
@@ -1534,8 +1540,7 @@ impl MajikKey {
         private_raw: &[u8],
         mnemonic: &str,
     ) -> MajikKeyResult<String> {
-        let salt = backup_salt_for(Some(BACKUP_SALT_WRITE_VERSION))
-            .map_err(MajikKeyError::msg)?;
+        let salt = backup_salt_for(Some(BACKUP_SALT_WRITE_VERSION)).map_err(MajikKeyError::msg)?;
         let key = derive_key_from_mnemonic_argon2(mnemonic, salt.as_bytes())?;
         let iv = generate_random_bytes(IV_LENGTH);
         let ciphertext = aes_gcm_encrypt(&key, &iv, private_raw)?;
