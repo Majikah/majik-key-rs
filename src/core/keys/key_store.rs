@@ -23,7 +23,8 @@ use crate::core::crypto::crypto_provider::{
 use crate::core::error::{MajikKeyError, MajikKeyResult};
 use crate::core::keys::key_id::KeyId;
 use crate::core::keys::key_impls::DerivedKeypair;
-use crate::core::keys::registry::{algorithm, known_key_ids};
+use crate::core::keys::registry::{algorithm, enableable_key_ids, known_key_ids};
+use crate::core::keys::keypair_validator::validate_keypair;
 use crate::core::keys::types::{KeyDerivation, KeyEntryJson};
 use crate::core::types::{MajikKeyJson, SecretBytes};
 use crate::core::utils::{array_to_base64, base64_to_uint8array, now_iso8601};
@@ -339,17 +340,19 @@ impl KeyStore {
     }
 
     /// Install raw secrets onto existing slots and mark the store unlocked
-    /// (`from_dangerous_json`). Every id must already have a slot.
+    /// (`from_dangerous_json`). Validate the complete input before mutating any slot.
     pub fn attach_secrets(&mut self, secrets: BTreeMap<KeyId, SecretBytes>) -> MajikKeyResult<()> {
-        for id in secrets.keys() {
-            if !self.slots.contains_key(id) {
-                return Err(MajikKeyError::msg(format!(
-                    "Secret supplied for unknown key \"{id}\""
-                )));
+        let supported = enableable_key_ids();
+        for (id, secret) in &secrets {
+            let slot = self.slots.get(id).ok_or_else(|| {
+                MajikKeyError::msg(format!("Secret supplied for unknown key \"{id}\""))
+            })?;
+            if supported.contains(id) {
+                validate_keypair(Some(id.as_str()), &slot.public_key, secret)?;
             }
         }
         for (id, secret) in secrets {
-            self.slots.get_mut(&id).expect("checked above").secret_key = Some(secret);
+            self.slots.get_mut(&id).expect("validated above").secret_key = Some(secret);
         }
         self.unlocked = true;
         Ok(())
@@ -379,6 +382,7 @@ impl KeyStore {
     /// (A failure drops — and thereby zeroizes — everything staged so far.)
     pub fn unlock(&mut self, keys: &VaultKeys<'_>) -> MajikKeyResult<()> {
         let mut staged: Vec<(KeyId, SecretBytes)> = Vec::new();
+        let supported = enableable_key_ids();
         for slot in self.slots.values() {
             let Some(blob) = &slot.encrypted_secret_key else {
                 continue;
@@ -388,6 +392,9 @@ impl KeyStore {
                 blob,
                 &format!("{} secret key", slot.id),
             )?;
+            if supported.contains(&slot.id) {
+                validate_keypair(Some(slot.id.as_str()), &slot.public_key, &plain)?;
+            }
             staged.push((slot.id, plain));
         }
         for (id, secret) in staged {
