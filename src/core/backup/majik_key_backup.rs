@@ -63,14 +63,20 @@ fn validate_zip_directory(bytes: &[u8]) -> BackupResult<()> {
             }
         }
     }
-    let eocd = eocd.ok_or_else(|| invalid("archive has no valid end-of-central-directory record"))?;
+    let eocd =
+        eocd.ok_or_else(|| invalid("archive has no valid end-of-central-directory record"))?;
 
     let disk_number = zip_u16(bytes, eocd + 4).ok_or_else(|| invalid("malformed ZIP directory"))?;
-    let central_disk = zip_u16(bytes, eocd + 6).ok_or_else(|| invalid("malformed ZIP directory"))?;
-    let disk_entries = zip_u16(bytes, eocd + 8).ok_or_else(|| invalid("malformed ZIP directory"))?;
-    let entry_count = zip_u16(bytes, eocd + 10).ok_or_else(|| invalid("malformed ZIP directory"))?;
-    let central_size = zip_u32(bytes, eocd + 12).ok_or_else(|| invalid("malformed ZIP directory"))?;
-    let central_offset = zip_u32(bytes, eocd + 16).ok_or_else(|| invalid("malformed ZIP directory"))?;
+    let central_disk =
+        zip_u16(bytes, eocd + 6).ok_or_else(|| invalid("malformed ZIP directory"))?;
+    let disk_entries =
+        zip_u16(bytes, eocd + 8).ok_or_else(|| invalid("malformed ZIP directory"))?;
+    let entry_count =
+        zip_u16(bytes, eocd + 10).ok_or_else(|| invalid("malformed ZIP directory"))?;
+    let central_size =
+        zip_u32(bytes, eocd + 12).ok_or_else(|| invalid("malformed ZIP directory"))?;
+    let central_offset =
+        zip_u32(bytes, eocd + 16).ok_or_else(|| invalid("malformed ZIP directory"))?;
 
     if disk_number != 0
         || central_disk != 0
@@ -101,15 +107,22 @@ fn validate_zip_directory(bytes: &[u8]) -> BackupResult<()> {
             .filter(|end| *end <= central_end)
             .ok_or_else(|| invalid("archive contains a malformed central-directory entry"))?;
         if zip_u32(bytes, offset) != Some(0x0201_4b50) {
-            return Err(invalid("archive contains a malformed central-directory entry"));
+            return Err(invalid(
+                "archive contains a malformed central-directory entry",
+            ));
         }
 
         let flags = zip_u16(bytes, offset + 8).ok_or_else(|| invalid("malformed ZIP entry"))?;
-        let compressed = zip_u32(bytes, offset + 20).ok_or_else(|| invalid("malformed ZIP entry"))?;
-        let uncompressed = zip_u32(bytes, offset + 24).ok_or_else(|| invalid("malformed ZIP entry"))?;
-        let name_length = zip_u16(bytes, offset + 28).ok_or_else(|| invalid("malformed ZIP entry"))? as usize;
-        let extra_length = zip_u16(bytes, offset + 30).ok_or_else(|| invalid("malformed ZIP entry"))? as usize;
-        let comment_length = zip_u16(bytes, offset + 32).ok_or_else(|| invalid("malformed ZIP entry"))? as usize;
+        let compressed =
+            zip_u32(bytes, offset + 20).ok_or_else(|| invalid("malformed ZIP entry"))?;
+        let uncompressed =
+            zip_u32(bytes, offset + 24).ok_or_else(|| invalid("malformed ZIP entry"))?;
+        let name_length =
+            zip_u16(bytes, offset + 28).ok_or_else(|| invalid("malformed ZIP entry"))? as usize;
+        let extra_length =
+            zip_u16(bytes, offset + 30).ok_or_else(|| invalid("malformed ZIP entry"))? as usize;
+        let comment_length =
+            zip_u16(bytes, offset + 32).ok_or_else(|| invalid("malformed ZIP entry"))? as usize;
 
         if name_length == 0
             || name_length > 1024
@@ -117,7 +130,9 @@ fn validate_zip_directory(bytes: &[u8]) -> BackupResult<()> {
             || uncompressed == u32::MAX
             || flags & 0x0001 != 0
         {
-            return Err(invalid("archive contains an unsupported or oversized entry"));
+            return Err(invalid(
+                "archive contains an unsupported or oversized entry",
+            ));
         }
 
         let name_start = header_end;
@@ -156,7 +171,9 @@ fn validate_zip_directory(bytes: &[u8]) -> BackupResult<()> {
     }
 
     if offset != central_end {
-        return Err(invalid("archive central-directory size does not match its entries"));
+        return Err(invalid(
+            "archive central-directory size does not match its entries",
+        ));
     }
     Ok(())
 }
