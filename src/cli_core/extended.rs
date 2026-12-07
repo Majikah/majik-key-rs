@@ -14,8 +14,7 @@ use super::io::{
     write_json_secure, write_secure_file,
 };
 use super::key::{
-    default_key_file_name, describe_key, load_key_file, lock_key, parse_key_ids, serialize_key,
-    unlock_key, LoadedKey,
+    describe_key, load_key_file, lock_key, parse_key_ids, serialize_key, unlock_key, LoadedKey,
 };
 use super::output::CliResult;
 use super::prompt::{
@@ -30,11 +29,6 @@ fn is_mjkkey_path(path: &Path) -> bool {
     path.extension()
         .and_then(|extension| extension.to_str())
         .is_some_and(|extension| extension.eq_ignore_ascii_case("mjkkey"))
-}
-
-fn format_key_file_name(key: &MajikKey, extension: &str) -> String {
-    let base = default_key_file_name(key, false);
-    format!("{}.{}", base.trim_end_matches(".json"), extension)
 }
 
 fn account_output_path(loaded: &LoadedKey, write: &WriteArgs) -> PathBuf {
@@ -320,6 +314,7 @@ pub fn run_keypair_import(args: &KeypairImportArgs) -> CliOutcome<CliResult> {
     let pair = parse_standalone_keypair(&args.keypair, args.format.as_deref())?;
     let mut loaded = load_key_file(&args.key)?;
     if loaded.dangerous {
+        lock_key(&mut loaded.key);
         return Err(CliError::usage(
             "Import keypairs into a passphrase-encrypted account, not dangerous plaintext JSON.",
         ));
