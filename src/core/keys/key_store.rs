@@ -350,6 +350,21 @@ impl KeyStore {
                 continue;
             };
             let definition = algorithm(id);
+            let managed = definition.kind == KeyKind::Stored
+                && ((definition.implemented
+                    && matches!(definition.status, KeyStatus::Stable | KeyStatus::Experimental))
+                    // Preserve TS-created Falcon records in Rust even though this
+                    // crate cannot validate their Round-3 key format.
+                    || matches!(id, KeyId::Falcon512 | KeyId::Falcon1024));
+            if !managed {
+                // Reserved, unsupported and derived namespaces remain opaque.
+                // This is intentionally different from admitting them as usable slots.
+                store.opaque.push(e.clone());
+                continue;
+            }
+            if !e.extra.is_empty() {
+                return Err(MajikKeyError::msg(format!("Known key entry \"{id}\" contains unrecognized extension fields")));
+            }
             if !same_derivation(&e.derivation, &definition.derivation) {
                 return Err(MajikKeyError::msg(format!("Unsupported derivation metadata for key \"{id}\"")));
             }
