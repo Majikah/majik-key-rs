@@ -2,7 +2,7 @@
 //! operation layer turns them into `MajikKey` calls. Mirrors `types.ts`.
 
 use clap::builder::PossibleValuesParser;
-use clap::Args;
+use clap::{Args, Subcommand};
 
 use crate::MnemonicLanguage;
 
@@ -121,6 +121,10 @@ pub struct ImportArgs {
     /// Override the wordlist language stored in the backup.
     #[arg(long, value_parser = language_parser(), value_name = "CODE")]
     pub language: Option<String>,
+
+    /// Output format when restoring a native MJKKEY account.
+    #[arg(long, value_parser = ["mjkkey", "json"], default_value = "mjkkey")]
+    pub account_format: String,
 }
 
 #[derive(Args, Debug, Clone)]
@@ -201,6 +205,10 @@ pub struct AddKeysArgs {
 pub struct ExportArgs {
     pub key: String,
 
+    /// Account serialization format.
+    #[arg(long = "format", value_parser = ["json", "mjkkey"], default_value = "json")]
+    pub account_format: String,
+
     /// Export the PUBLIC contact JSON (safe to share) instead of the key file.
     #[arg(long)]
     pub contact: bool,
@@ -233,4 +241,99 @@ pub struct BackupArgs {
 
     #[command(flatten)]
     pub write: WriteArgs,
+}
+
+
+#[derive(Args, Debug, Clone)]
+pub struct KeyFileArgs {
+    /// Account file in JSON or MJKKEY format.
+    pub key: String,
+}
+
+#[derive(Args, Debug, Clone)]
+pub struct SessionArgs {
+    /// Account file to open in the interactive session.
+    pub key: String,
+}
+
+#[derive(Args, Debug, Clone)]
+pub struct KeypairExportArgs {
+    /// Account containing the stored keypair.
+    pub key: String,
+
+    /// Stored key namespace, e.g. pq:ml-dsa-87.
+    pub id: String,
+
+    /// Standalone keypair encoding.
+    #[arg(short, long, value_parser = ["json", "base64", "cbor"], default_value = "cbor")]
+    pub format: String,
+
+    #[command(flatten)]
+    pub write: WriteArgs,
+
+    /// Write the raw standalone keypair artifact to stdout.
+    #[arg(long)]
+    pub stdout: bool,
+
+    #[command(flatten)]
+    pub passphrase: PassphraseSourceArgs,
+
+    /// Explicitly acknowledge that the exported private key is unencrypted.
+    #[arg(long)]
+    pub i_understand_the_risk: bool,
+
+    /// Skip the typed fingerprint confirmation after acknowledging the risk.
+    #[arg(long)]
+    pub yes: bool,
+}
+
+#[derive(Args, Debug, Clone)]
+pub struct KeypairImportArgs {
+    /// Destination account.
+    pub key: String,
+
+    /// Standalone keypair JSON or CBOR file.
+    pub keypair: String,
+
+    /// Input encoding. Defaults to CBOR for .cbor files, JSON otherwise.
+    #[arg(long, value_parser = ["json", "cbor"])]
+    pub format: Option<String>,
+
+    #[command(flatten)]
+    pub write: WriteArgs,
+
+    #[command(flatten)]
+    pub passphrase: PassphraseSourceArgs,
+}
+
+#[derive(Args, Debug, Clone)]
+pub struct KeypairFileArgs {
+    /// Standalone keypair JSON or CBOR file.
+    pub keypair: String,
+
+    /// Input encoding. Defaults to CBOR for .cbor files, JSON otherwise.
+    #[arg(long, value_parser = ["json", "cbor"])]
+    pub format: Option<String>,
+}
+
+#[derive(Subcommand, Debug, Clone)]
+pub enum KeypairCommands {
+    /// Export one stored keypair as plaintext JSON, Base64 JSON, or CBOR.
+    Export(KeypairExportArgs),
+
+    /// Import a validated standalone keypair into an account.
+    Import(KeypairImportArgs),
+
+    /// Parse a standalone keypair and display non-secret metadata.
+    Inspect(KeypairFileArgs),
+
+    /// Parse and cryptographically validate a standalone keypair.
+    #[command(visible_alias = "parse")]
+    Validate(KeypairFileArgs),
+}
+
+#[derive(Args, Debug, Clone)]
+pub struct KeypairArgs {
+    #[command(subcommand)]
+    pub command: KeypairCommands,
 }
