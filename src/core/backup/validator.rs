@@ -64,9 +64,10 @@ pub fn validate_mnemonic_json_shape(input: &Value) -> BackupResult<MnemonicJson>
     }) {
         return Err(invalid("`language` must be a bounded string when present"));
     }
-    if obj.get("version").is_some_and(|value| {
-        !value.is_null() && value.as_u64().is_none_or(|version| version == 0)
-    }) {
+    if obj
+        .get("version")
+        .is_some_and(|value| !value.is_null() && value.as_u64().is_none_or(|version| version == 0))
+    {
         return Err(invalid("`version` must be a positive integer when present"));
     }
     serde_json::from_value(input.clone()).map_err(|e| E::InvalidBackupJson(e.to_string()))
