@@ -10,8 +10,8 @@ use zeroize::{Zeroize, Zeroizing};
 
 use super::errors::{CliError, CliOutcome};
 use super::io::{
-    read_bytes, read_bytes_with_limit, resolve_cli_path, resolve_output_path,
-    short_fingerprint, slugify, write_json_secure, write_secure_file,
+    read_bytes, read_bytes_with_limit, resolve_cli_path, resolve_output_path, short_fingerprint,
+    slugify, write_json_secure, write_secure_file,
 };
 use super::key::{
     default_key_file_name, describe_key, enum_str, load_key_file, lock_key, parse_key_ids,
