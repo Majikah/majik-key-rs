@@ -203,7 +203,9 @@ fn add_keypair_accepts_json_cbor_and_handles_and_preserves_lock_state() {
         .to_cbor()
         .unwrap();
     assert_eq!(
-        target.add_keypair(kem_cbor.as_slice(), MNEMONIC, PASSPHRASE).unwrap(),
+        target
+            .add_keypair(kem_cbor.as_slice(), MNEMONIC, PASSPHRASE)
+            .unwrap(),
         KeyId::MlKem512
     );
     assert!(target.is_locked());
