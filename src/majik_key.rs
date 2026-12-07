@@ -21,7 +21,7 @@ use zeroize::Zeroizing;
 
 use crate::core::crypto::constants::LEGACY_MAJIK_MNEMONIC_SALT;
 use crate::core::crypto::constants::{
-    backup_salt_for, KdfVersion, BACKUP_SALT_WRITE_VERSION, KEYS_VERSION, SALT_SIZE,
+    try_backup_salt_for, KdfVersion, BACKUP_SALT_WRITE_VERSION, KEYS_VERSION, SALT_SIZE,
 };
 use crate::core::crypto::crypto_provider::{
     aes_gcm_decrypt, aes_gcm_encrypt, derive_key_from_mnemonic, derive_key_from_mnemonic_argon2,
