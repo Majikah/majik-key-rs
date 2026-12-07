@@ -110,3 +110,33 @@ pub const PBKDF2_MNEMONIC_ITERATIONS: u32 = 200_000;
 pub const SALT_SIZE: usize = 32;
 /// Schema version of the `keys` array in `MajikKeyJson`.
 pub const KEYS_VERSION: u32 = 1;
+
+
+#[cfg(test)]
+mod security_version_tests {
+    use super::*;
+
+    #[test]
+    fn kdf_version_dispatch_is_fail_closed() {
+        assert_eq!(KdfVersion::try_from(1), Ok(KdfVersion::Pbkdf2));
+        assert_eq!(KdfVersion::try_from(2), Ok(KdfVersion::Argon2id));
+        for unsupported in [0, 3, 255] {
+            assert!(KdfVersion::try_from(unsupported).is_err());
+        }
+    }
+
+    #[test]
+    fn backup_salt_dispatch_is_fail_closed_and_preserves_legacy_omission() {
+        assert_eq!(backup_salt_for(None), Ok(LEGACY_MAJIK_MNEMONIC_SALT));
+        assert_eq!(
+            backup_salt_for(Some(BackupSaltVersion::LEGACY)),
+            Ok(LEGACY_MAJIK_MNEMONIC_SALT)
+        );
+        assert_eq!(
+            backup_salt_for(Some(BackupSaltVersion::CURRENT)),
+            Ok(MAJIK_MNEMONIC_SALT)
+        );
+        assert!(backup_salt_for(Some(3)).is_err());
+        assert!(backup_salt_for(Some(255)).is_err());
+    }
+}
