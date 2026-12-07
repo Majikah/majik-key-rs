@@ -7,7 +7,8 @@ use serde_json::Value;
 
 use super::errors::{CliError, CliOutcome};
 use super::io::{
-    read_bytes, resolve_cli_path, resolve_output_path, short_fingerprint, slugify, write_json_secure,
+    read_bytes, resolve_cli_path, resolve_output_path, short_fingerprint, slugify,
+    write_json_secure,
 };
 use super::prompt::{get_passphrase, is_interactive, PassphraseSource, ENV_PASSPHRASE};
 use crate::{
