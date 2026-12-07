@@ -540,7 +540,9 @@ impl MajikKey {
     pub fn from_json_str(json: &str) -> MajikKeyResult<MajikKey> {
         const MAX_ACCOUNT_JSON_BYTES: usize = 5 * 1024 * 1024;
         if json.len() > MAX_ACCOUNT_JSON_BYTES {
-            return Err(MajikKeyError::msg("MajikKey JSON exceeds the 5 MiB input limit"));
+            return Err(MajikKeyError::msg(
+                "MajikKey JSON exceeds the 5 MiB input limit",
+            ));
         }
         let parsed: MajikKeyJson = serde_json::from_str(json)
             .map_err(|e| MajikKeyError::with_cause("Failed to parse MajikKey from JSON", e))?;
@@ -976,7 +978,9 @@ impl MajikKey {
         // 2) mnemonic must belong to this account
         let probe = derive_keys(&seed64[..], &[KeyId::X25519])?;
         let expected_identity = &probe[&KeyId::X25519];
-        let x_slot = self.store.slot(KeyId::X25519)
+        let x_slot = self
+            .store
+            .slot(KeyId::X25519)
             .ok_or_else(|| MajikKeyError::msg("Account has no X25519 identity key"))?;
         if !constant_time_eq(&expected_identity.public_key, &x_slot.public_key)
             || fingerprint_from_public_raw(&expected_identity.public_key) != self.fingerprint
@@ -989,7 +993,9 @@ impl MajikKey {
         // The passphrase and mnemonic must describe the same existing vault.
         let verified_secret = KeyStore::open(
             &aes_key,
-            x_slot.encrypted_secret_key.as_deref()
+            x_slot
+                .encrypted_secret_key
+                .as_deref()
                 .ok_or_else(|| MajikKeyError::msg("Account has no encrypted X25519 key"))?,
             "classic:x25519 secret key",
         )?;
@@ -1005,9 +1011,9 @@ impl MajikKey {
         let unlocked = self.is_unlocked();
         let mut pending = Vec::with_capacity(to_add.len());
         for id in &to_add {
-            let kp = derived.get(id).ok_or_else(|| {
-                MajikKeyError::msg(format!("Derivation for \"{id}\" failed"))
-            })?;
+            let kp = derived
+                .get(id)
+                .ok_or_else(|| MajikKeyError::msg(format!("Derivation for \"{id}\" failed")))?;
             pending.push(KeySlot {
                 id: *id,
                 public_key: kp.public_key.clone(),
