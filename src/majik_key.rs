@@ -596,13 +596,6 @@ impl MajikKey {
                     )));
                 }
             }
-            if let Some(v) = parsed.keys_version {
-                if v > KEYS_VERSION {
-                    return Err(MajikKeyError::msg(format!(
-                        "This MajikKey JSON uses keys schema v{v}; this library supports up to v{KEYS_VERSION}. Upgrade the library."
-                    )));
-                }
-            }
             let store = KeyStore::from_entries(keys)?;
             if !store.has(KeyId::X25519) {
                 return Err(MajikKeyError::msg(
