@@ -109,7 +109,14 @@ fn read_hidden_tty(message: &str) -> CliOutcome<Zeroizing<String>> {
                 }
             }
             b if b < 0x20 => {}
-            b => bytes.push(b),
+            b => {
+                if bytes.len() >= MAX_SECRET_INPUT_BYTES {
+                    return Err(CliError::new(format!(
+                        "Secret input exceeds the {MAX_SECRET_INPUT_BYTES}-byte limit."
+                    )));
+                }
+                bytes.push(b);
+            }
         }
     }
 
@@ -125,7 +132,7 @@ fn read_hidden_tty(message: &str) -> CliOutcome<Zeroizing<String>> {
     let _ = std::io::stderr().flush();
 
     match rpassword::read_password() {
-        Ok(mut value) if value.len() <= MAX_SECRET_INPUT_BYTES => Ok(Zeroizing::new(value)),
+        Ok(value) if value.len() <= MAX_SECRET_INPUT_BYTES => Ok(Zeroizing::new(value)),
         Ok(mut value) => {
             value.zeroize();
             Err(CliError::new(format!(

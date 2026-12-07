@@ -89,13 +89,20 @@ pub(crate) fn read_mnemonic_input(
     if trimmed.starts_with('{') {
         if let Ok(parsed) = serde_json::from_str::<Value>(trimmed) {
             if let Some(seed) = parsed.get("seed").and_then(Value::as_array) {
-                let words: Vec<&str> = seed.iter().filter_map(Value::as_str).collect();
+                let words = seed
+                    .iter()
+                    .map(Value::as_str)
+                    .collect::<Option<Vec<_>>>()
+                    .ok_or_else(|| CliError::new("MnemonicJSON seed must contain only words"))?;
                 let mnemonic = Zeroizing::new(normalize_mnemonic(&words.join(" "))?);
                 assert_mnemonic_shape(&mnemonic)?;
                 let language = parsed
                     .get("language")
                     .and_then(Value::as_str)
                     .map(str::to_string);
+                if language.as_ref().is_some_and(|value| value.is_empty() || value.len() > 32) {
+                    return Err(CliError::new("MnemonicJSON language field is invalid"));
+                }
                 return Ok((mnemonic, language));
             }
         }

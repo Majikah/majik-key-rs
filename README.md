@@ -446,8 +446,8 @@ key.unlock(passphrase)?;
 let portable = key.get_keypair(KeyId::MlDsa65)?.to_cbor()?;
 let standalone = MajikKeypair::from_cbor(&portable)?;
 
-// The destination account passphrase is used to encrypt this imported key.
-destination.add_keypair(&standalone, destination_passphrase)?;
+// The account mnemonic proves key provenance; the passphrase authorizes the vault write.
+destination.add_keypair(&standalone, account_mnemonic, destination_passphrase)?;
 ```
 
 The equivalent JSON APIs are `to_json()` (byte arrays), `to_json_base64()` (base64 strings), `from_json()`, `from_json_str()`, and `from_json_value()`. `from_cbor()` accepts a byte slice. These layouts match the TypeScript port's `toJSON()`, `toJSONBase64()`, and `toCBOR()` formats.
@@ -456,7 +456,7 @@ An omitted namespace is inferred only when the keypair unambiguously matches one
 
 The Rust port rejects standalone Falcon imports because it does not currently implement the Round-3 Falcon validator used by the TypeScript package. This is intentional: it does not accept opaque Falcon material based only on key sizes. Existing newer/unsupported registry entries continue to be preserved in account JSON as opaque data.
 
-`add_keypair()` accepts a borrowed `MajikKeypair`, JSON input/DTO/value/string, or CBOR bytes. It requires the destination account's current passphrase and an Argon2id account, verifies the passphrase against the existing X25519 ciphertext, encrypts the imported private key using the existing vault format, rejects duplicate IDs and derived views, and preserves the destination account's lock state. It does not require the source mnemonic or change the account JSON format.
+\`add_keypair()` accepts a borrowed `MajikKeypair`, JSON input/DTO/value/string, or CBOR bytes. It requires the destination account's original BIP-39 mnemonic, its current passphrase, and an Argon2id account. It re-derives the account X25519 identity and imported namespace keypair, compares both public and private material, and verifies the decrypted vault X25519 secret against the mnemonic-derived secret before changing the registry. It rejects duplicate IDs and derived views, preserves the destination account's lock state, and fails closed when the mnemonic is missing or belongs to another account.
 
 **Security:** JSON arrays, base64 JSON and CBOR exports all contain unencrypted private key material. Never log them or store them unencrypted.
 

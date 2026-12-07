@@ -147,7 +147,7 @@ impl MajikKeyBackup {
                 return Err(E::InvalidBackupZip("archive exceeds the total decompressed size limit".into()));
             }
             if (compressed_size == 0 && declared_size > 0)
-                || (compressed_size > 0 && declared_size / compressed_size.max(1) > MAX_BACKUP_COMPRESSION_RATIO)
+                || (compressed_size > 0 && declared_size > compressed_size.saturating_mul(MAX_BACKUP_COMPRESSION_RATIO))
             {
                 return Err(E::InvalidBackupZip("archive entry exceeds the allowed compression ratio".into()));
             }

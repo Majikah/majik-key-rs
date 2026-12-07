@@ -192,7 +192,7 @@ fn constant_time_eq(left: &[u8], right: &[u8]) -> bool {
     }
     let mut difference = 0u8;
     for (a, b) in left.iter().zip(right) {
-        difference |= a ^ b;
+        difference |= *a ^ *b;
     }
     difference == 0
 }

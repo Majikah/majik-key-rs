@@ -18,6 +18,11 @@ pub fn validate_mnemonic_json_shape(input: &Value) -> BackupResult<MnemonicJson>
     let obj = input
         .as_object()
         .ok_or_else(|| invalid("payload is not an object"))?;
+    if obj.len() > 5
+        || obj.keys().any(|key| !matches!(key.as_str(), "id" | "seed" | "phrase" | "language" | "version"))
+    {
+        return Err(invalid("payload contains unknown or excessive fields"));
+    }
 
     match obj.get("id").and_then(Value::as_str) {
         Some(s) if !s.trim().is_empty() && s.chars().count() <= MAX_BACKUP_ID_CHARS => {}
