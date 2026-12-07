@@ -163,6 +163,21 @@ fn json_public_key(key: &MajikKey) -> Value {
 }
 
 #[test]
+fn account_json_boundaries_reject_oversized_fields_registries_and_documents() {
+    let key = create(&[KeyId::MlKem768]);
+    let mut oversized_field = serde_json::to_value(key.to_json()).unwrap();
+    oversized_field["publicKey"] = "A".repeat(256 * 1024 + 1).into();
+    assert!(MajikKey::from_json_str(&oversized_field.to_string()).is_err());
+
+    let mut oversized_registry = serde_json::to_value(key.to_json()).unwrap();
+    let entry = oversized_registry["keys"][0].clone();
+    oversized_registry["keys"] = Value::Array(vec![entry; 65]);
+    assert!(MajikKey::from_json_str(&oversized_registry.to_string()).is_err());
+
+    assert!(MajikKey::from_json_str(&" ".repeat(5 * 1024 * 1024 + 1)).is_err());
+}
+
+#[test]
 fn dangerous_json_roundtrips_every_secret_and_rejects_locked_export() {
     let key = create(&[KeyId::Btc, KeyId::Eth, KeyId::MlKem1024]);
     let before = secret_snapshot(&key);
