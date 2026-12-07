@@ -13,6 +13,9 @@ const MAX_BACKUP_WORD_CHARS: usize = 64;
 const MAX_BACKUP_PHRASE_CHARS: usize = 4096;
 const MAX_BACKUP_LANGUAGE_CHARS: usize = 32;
 
+/// Validate the allowed fields and bounded structure of a serialized mnemonic backup.
+///
+/// This checks document shape and limits; it does not verify the BIP-39 checksum.
 pub fn validate_mnemonic_json_shape(input: &Value) -> BackupResult<MnemonicJson> {
     let invalid = |r: &str| E::InvalidBackupJson(r.to_string());
     let obj = input

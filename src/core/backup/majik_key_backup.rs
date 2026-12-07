@@ -195,6 +195,11 @@ fn zeroize_json_strings(value: &mut Value) {
     }
 }
 
+/// Validated portable recovery backup with JSON, MajikByte PNG, and ZIP serializers.
+///
+/// The contained mnemonic is plaintext. Treat this value and clones of it as
+/// credential-bearing secret data; their secret strings are zeroized on drop
+/// where the backing types support it.
 #[derive(Debug, Clone)]
 pub struct MajikKeyBackup {
     data: MnemonicJson,
@@ -227,6 +232,10 @@ impl MajikKeyBackup {
         })
     }
 
+    /// Parse and validate a mnemonic backup from bounded JSON text.
+    ///
+    /// The input may contain the plaintext recovery phrase and should be
+    /// handled as secret material by the caller.
     pub fn from_json_str(input: &str) -> BackupResult<Self> {
         if input.is_empty() || input.len() > MAX_BACKUP_JSON_BYTES {
             return Err(E::InvalidBackupJson(
@@ -399,27 +408,44 @@ impl MajikKeyBackup {
 
     // ── Instance accessors ──
 
+    /// Return a cloned JSON-compatible backup document.
+    ///
+    /// **Sensitive:** the returned object contains plaintext mnemonic words
+    /// and may also contain a plaintext passphrase.
     pub fn to_json(&self) -> MnemonicJson {
         self.data.clone()
     }
+    /// Return the encrypted mnemonic-verification backup blob associated with the account.
     pub fn id(&self) -> &str {
         &self.data.id
     }
+    /// Return a cloned vector of plaintext BIP-39 words.
+    ///
+    /// **Sensitive:** protect the returned words like the recovery phrase itself.
     pub fn seed(&self) -> Vec<String> {
         self.data.seed.clone()
     }
+    /// Return the plaintext recovery phrase as a space-separated string.
+    ///
+    /// **Sensitive:** the returned string is a complete recovery credential.
     pub fn seed_phrase(&self) -> String {
         self.data.seed.join(" ")
     }
+    /// Return the BIP-39 wordlist language recorded in the backup, if present.
     pub fn language(&self) -> Option<MnemonicLanguage> {
         self.data.language
     }
+    /// Return the backup schema version, or `None` for a legacy unversioned payload.
     pub fn format_version(&self) -> Option<u32> {
         self.data.version
     }
 
     // ── Instance serializers ──
 
+    /// Encode this backup into a MajikByte PNG using the supplied codec.
+    ///
+    /// The codec is provided by the host because this crate does not bundle a
+    /// native MajikByte PNG implementation.
     pub fn to_png(&self, codec: &dyn PngCodec) -> BackupResult<Vec<u8>> {
         codec.encode(&utf8_to_base64(&self.json_string()))
     }

@@ -16,12 +16,20 @@ use zeroize::Zeroizing;
 use crate::core::error::{MajikKeyError, MajikKeyResult};
 use crate::core::keys::key_id::KeyId;
 
+/// Frozen salt label for the version 1 optional-key HKDF derivation recipe.
 pub const HKDF_SALT: &str = "MajikKey/hkdf-sha512/v1";
 
+/// Build the versioned HKDF context string for a namespaced key ID.
+///
+/// The returned value is part of the persisted derivation compatibility contract.
 pub fn hkdf_info(id: KeyId) -> String {
     format!("majik/v1/{}", id.as_str())
 }
 
+/// Expand a BIP-39 seed into algorithm-specific input using HKDF-SHA512.
+///
+/// The salt and info layout are compatibility-critical; changed recipes require
+/// a new version and shared known-answer vectors.
 pub fn derive_seed_hkdf(
     seed64: &[u8],
     id: KeyId,

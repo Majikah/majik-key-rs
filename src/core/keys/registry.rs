@@ -91,6 +91,8 @@ fn slh(id: KeyId, variant: &str) -> KeyAlgorithmDefinition {
     )
 }
 
+/// Complete registry metadata for all known key IDs, including reserved, unsupported,
+/// and algorithms not implemented by this Rust crate.
 pub static KEY_ALGORITHMS: LazyLock<BTreeMap<KeyId, KeyAlgorithmDefinition>> = LazyLock::new(
     || {
         use KeyId::*;

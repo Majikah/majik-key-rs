@@ -17,6 +17,7 @@ use crate::core::error::MajikKeyError;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
+/// Namespace family for registered key algorithms.
 pub enum KeyFamily {
     Classic,
     Pq,
@@ -24,6 +25,7 @@ pub enum KeyFamily {
 }
 
 impl KeyFamily {
+    /// Return the stable lowercase family segment used in wire IDs.
     pub fn as_str(&self) -> &'static str {
         match self {
             KeyFamily::Classic => "classic",
@@ -36,6 +38,10 @@ impl KeyFamily {
 macro_rules! key_ids {
     ($( $(#[$m:meta])* $variant:ident => $s:literal ),* $(,)?) => {
         #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+        /// Permanent namespaced identifiers for algorithms recognized by the registry.
+        ///
+        /// A variant's presence does not mean the algorithm is enabled or implemented;
+        /// consult the registry metadata before attempting to use it.
         pub enum KeyId { $( $(#[$m])* $variant ),* }
 
         impl KeyId {
@@ -118,11 +124,13 @@ pub const CORE_KEYS: [KeyId; 4] = [
 ];
 
 impl KeyId {
+    /// Return the namespace family associated with this key ID.
     pub fn family(&self) -> KeyFamily {
         key_family_of(*self)
     }
 }
 
+/// Return the namespace family encoded in a known `KeyId`.
 pub fn key_family_of(id: KeyId) -> KeyFamily {
     match id.as_str().split(':').next() {
         Some("classic") => KeyFamily::Classic,

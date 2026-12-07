@@ -15,7 +15,9 @@ const MAX_KEYPAIR_BASE64_CHARS: usize = MAX_KEYPAIR_MATERIAL_BYTES.div_ceil(3) *
 ///
 /// Both variants own zeroizing storage because they may contain private material.
 pub enum MajikKeypairBytesInput {
+    /// Raw key bytes held in zeroizing storage.
     Bytes(SecretBytes),
+    /// Base64-encoded plaintext key bytes held in zeroizing storage.
     Base64(Zeroizing<String>),
 }
 
@@ -133,7 +135,9 @@ where
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MajikKeypairJson {
+    /// Algorithm ID associated with the key material.
     pub id: KeyId,
+    /// Raw public-key bytes.
     pub public: Vec<u8>,
     #[serde(
         serialize_with = "serialize_secret_bytes",
@@ -147,12 +151,15 @@ pub struct MajikKeypairJson {
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MajikKeypairBase64Json {
+    /// Algorithm ID associated with the key material.
     pub id: KeyId,
+    /// Base64-encoded public-key bytes.
     pub public: String,
     #[serde(
         serialize_with = "serialize_secret_string",
         deserialize_with = "deserialize_secret_string"
     )]
+    /// Base64-encoded plaintext private-key bytes; zeroized when dropped.
     pub private: Zeroizing<String>,
 }
 
@@ -162,8 +169,11 @@ pub struct MajikKeypairBase64Json {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct MajikKeypairJsonInput {
     #[serde(default)]
+    /// Optional namespaced ID. If absent, import requires unambiguous pair validation.
     pub id: Option<String>,
+    /// Public key as a byte array or canonical Base64 string.
     pub public: MajikKeypairBytesInput,
+    /// Plaintext private key as a zeroizing byte array or Base64 string.
     pub private: MajikKeypairBytesInput,
 }
 

@@ -23,6 +23,9 @@ impl MajikKeySolanaNamespace {
         self.material.public_key
     }
     /// 64-byte nacl-format secret key. Handle with care.
+    /// Borrow the 64-byte plaintext Ed25519 key in `seed || public` layout.
+    ///
+    /// Treat the returned buffer as secret material even though its owner zeroizes it on drop.
     pub fn secret_key(&self) -> &Zeroizing<[u8; 64]> {
         &self.material.secret_key
     }

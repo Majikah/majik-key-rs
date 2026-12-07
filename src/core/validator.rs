@@ -18,9 +18,14 @@ const MAX_REGISTRY_KEY_FIELD_CHARS: usize = 64 * 1024;
 const MAX_REGISTRY_ID_CHARS: usize = 128;
 const MAX_DERIVATION_FIELD_CHARS: usize = 128;
 
+/// Shared input and serialized-boundary validation used by the account API.
 pub struct MajikKeyValidator;
 
 impl MajikKeyValidator {
+    /// Validate basic mnemonic shape and allowed BIP-39 word count.
+    ///
+    /// This does not validate a wordlist or checksum; use the language-aware
+    /// validator during account creation and recovery.
     pub fn validate_mnemonic(mnemonic: &str) -> MajikKeyResult<()> {
         if mnemonic.is_empty() {
             return Err(MajikKeyError::msg("Mnemonic must be a non-empty string"));
@@ -42,6 +47,9 @@ impl MajikKeyValidator {
         Ok(())
     }
 
+    /// Validate passphrase input without trimming or normalizing its contents.
+    ///
+    /// `field_name` is included in error messages for caller context.
     pub fn validate_passphrase(passphrase: &str, field_name: &str) -> MajikKeyResult<()> {
         if passphrase.is_empty() {
             return Err(MajikKeyError::msg(format!(
@@ -61,6 +69,7 @@ impl MajikKeyValidator {
         Ok(())
     }
 
+    /// Validate an optional account label against the 256-character input bound.
     pub fn validate_label(label: Option<&str>) -> MajikKeyResult<()> {
         if label.is_some_and(|value| value.chars().count() > MAX_LABEL_CHARS) {
             return Err(MajikKeyError::msg("Label exceeds the 256-character limit"));
@@ -68,6 +77,7 @@ impl MajikKeyValidator {
         Ok(())
     }
 
+    /// Validate a non-empty account identifier within the supported length bound.
     pub fn validate_id(id: &str) -> MajikKeyResult<()> {
         if id.is_empty() {
             return Err(MajikKeyError::msg("ID must be a non-empty string"));
@@ -250,6 +260,7 @@ impl MajikKeyValidator {
         Ok(parsed)
     }
 
+    /// Return `Ok(())` when `condition` is true; otherwise return a message error.
     pub fn assert(condition: bool, message: &str) -> MajikKeyResult<()> {
         if condition {
             Ok(())
@@ -258,6 +269,7 @@ impl MajikKeyValidator {
         }
     }
 
+    /// Validate that a string is not empty or whitespace-only.
     pub fn assert_string(value: &str, field: &str) -> MajikKeyResult<()> {
         Self::assert(
             !value.trim().is_empty(),

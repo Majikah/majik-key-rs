@@ -27,16 +27,21 @@ use crate::core::crypto::constants::{
 use crate::core::error::{MajikKeyError, MajikKeyResult};
 use crate::core::utils::array_to_base64;
 
+/// AES-GCM nonce length in bytes.
 pub const IV_LENGTH: usize = 12;
 
 // ─── Randomness ─────────────────────────────────────────────────────────────
 
+/// Generate `len` cryptographically secure bytes using the operating-system RNG.
+///
+/// Prefer `generate_random_bytes_protected` when the output itself is secret material.
 pub fn generate_random_bytes(len: usize) -> Vec<u8> {
     let mut buf = vec![0u8; len];
     getrandom::fill(&mut buf).expect("OS RNG failure");
     buf
 }
 
+/// Generate random bytes in a buffer that is zeroized when dropped.
 pub fn generate_random_bytes_protected(len: usize) -> Zeroizing<Vec<u8>> {
     let mut buf = Zeroizing::new(vec![0u8; len]);
     getrandom::fill(&mut buf[..]).expect("OS RNG failure");
@@ -54,6 +59,9 @@ pub struct Ed25519Material {
     pub x_secret: Zeroizing<[u8; 32]>,
 }
 
+/// Deterministically derive Ed25519 and corresponding X25519 material from a 32-byte seed.
+///
+/// The returned secret fields are held in zeroizing buffers.
 pub fn derive_ed25519_from_seed(seed32: &[u8; 32]) -> MajikKeyResult<Ed25519Material> {
     let signing = EdSigningKey::from_bytes(seed32);
     let ed_public = signing.verifying_key().to_bytes();
@@ -70,6 +78,7 @@ pub fn derive_ed25519_from_seed(seed32: &[u8; 32]) -> MajikKeyResult<Ed25519Mate
     })
 }
 
+/// Generate random Ed25519/X25519 material. Account identities should use mnemonic derivation instead.
 pub fn generate_ed25519_keypair() -> MajikKeyResult<Ed25519Material> {
     let mut seed = Zeroizing::new([0u8; 32]);
     getrandom::fill(&mut seed[..]).expect("OS RNG failure");
@@ -116,6 +125,7 @@ pub fn x25519_shared_secret(
 
 // ─── Hashing / fingerprints ─────────────────────────────────────────────────
 
+/// Compute a raw 32-byte SHA-256 digest.
 pub fn sha256_bytes(input: &[u8]) -> [u8; 32] {
     let mut hasher = Sha256::new();
     hasher.update(input);
@@ -134,6 +144,10 @@ pub fn fingerprint_from_public_raw(raw_public: &[u8]) -> String {
 
 // ─── AES-256-GCM ────────────────────────────────────────────────────────────
 
+/// Encrypt bytes with AES-256-GCM using a caller-supplied 12-byte IV.
+///
+/// The returned ciphertext includes the authentication tag. The caller must
+/// ensure that an IV is never reused with the same key.
 pub fn aes_gcm_encrypt(key: &[u8; 32], iv: &[u8], plaintext: &[u8]) -> MajikKeyResult<Vec<u8>> {
     if iv.len() != IV_LENGTH {
         return Err(MajikKeyError::crypto("IV must be 12 bytes"));
@@ -214,6 +228,7 @@ pub fn derive_key_from_mnemonic_argon2(
 
 // ─── KDF v1: PBKDF2-SHA256 (legacy — read-only) ─────────────────────────────
 
+/// Derive a 32-byte key with PBKDF2-HMAC-SHA-256 for legacy compatibility profiles.
 pub fn derive_key_pbkdf2(secret: &str, salt: &[u8], iterations: u32) -> Zeroizing<[u8; 32]> {
     let mut out = Zeroizing::new([0u8; 32]);
     pbkdf2_hmac::<Sha256>(secret.as_bytes(), salt, iterations, &mut out[..]);

@@ -9,6 +9,10 @@ use crate::core::utils::format_iso8601;
 
 /// The MajikByte PNG container (`@majikah/majik-bytes`). The payload is the
 /// base64 string of the backup JSON — exactly what TS passes to `MajikBytes.create()`.
+/// Host-provided adapter for the MajikByte PNG container format.
+///
+/// Implementations encode/decode the Base64 representation of a backup JSON
+/// document. The Rust crate deliberately does not implement the image codec itself.
 pub trait PngCodec {
     /// `true` if `png` is a recognized MajikByte PNG.
     fn is_valid_png(&self, png: &[u8]) -> bool;
@@ -22,6 +26,7 @@ pub trait PngCodec {
 
 const PNG_MAGIC: [u8; 8] = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 
+/// Identify PNG data by its eight-byte file signature, not by file extension.
 pub fn looks_like_png(bytes: &[u8]) -> bool {
     bytes.len() >= PNG_MAGIC.len() && bytes[..PNG_MAGIC.len()] == PNG_MAGIC
 }

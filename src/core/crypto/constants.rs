@@ -4,7 +4,9 @@ use serde::{Deserialize, Deserializer, Serialize};
 
 // ── Salts ─────────────────────────────────────────────────────────────────────
 // Current names (MajikKey). Used for everything written by this version.
+/// Current account-vault salt label used by newly written accounts.
 pub const MAJIK_SALT: &str = "MajikKeySalt";
+/// Current mnemonic-backup salt label used by newly written backups.
 pub const MAJIK_MNEMONIC_SALT: &str = "MajikKeyMnemonicSalt";
 
 /// Pre-0.8 salts ("MajikMessage…"). READ-ONLY: kept so backups and data
@@ -65,6 +67,7 @@ pub enum KdfVersion {
 }
 
 impl KdfVersion {
+    /// Parse a persisted KDF version, rejecting unknown values.
     pub fn try_from_u8(v: u8) -> Result<Self, &'static str> {
         match v {
             1 => Ok(KdfVersion::Pbkdf2),
@@ -136,6 +139,7 @@ pub const ARGON2_MNEMONIC_PARAMS: Argon2Params = Argon2Params {
 
 /// PBKDF2-SHA256 iteration counts for the legacy (KDF v1) derivations.
 pub const PBKDF2_PASSPHRASE_ITERATIONS: u32 = 250_000;
+/// PBKDF2-HMAC-SHA-256 iterations for legacy mnemonic-backup encryption.
 pub const PBKDF2_MNEMONIC_ITERATIONS: u32 = 200_000;
 
 /// Per-account random salt length.

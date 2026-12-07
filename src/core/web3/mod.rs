@@ -1,4 +1,8 @@
 #![allow(clippy::module_inception)]
+//! Experimental wallet-key derivation and signing adapters.
+//!
+//! These adapters are separate from the core identity/signing/encryption model and
+//! should not be treated as audited production custody software.
 pub mod bitcoin;
 pub mod ethereum;
 pub mod solana;

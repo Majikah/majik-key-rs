@@ -20,6 +20,10 @@ use crate::core::web3::bitcoin::constants::{
 };
 use crate::core::web3::utils::base58check_encode;
 
+/// Plaintext Bitcoin secp256k1 keypair material.
+///
+/// The private key is held in zeroizing storage. Bitcoin support is experimental;
+/// validate derivation paths and custody requirements before using real funds.
 pub struct BitcoinKeypairMaterial {
     /// 32-byte secp256k1 private key.
     pub private_key: Zeroizing<[u8; 32]>,
@@ -28,6 +32,7 @@ pub struct BitcoinKeypairMaterial {
 }
 
 #[derive(Debug, Clone, Default)]
+/// Controls the derivation path used when creating Bitcoin key material.
 pub struct BitcoinDerivationOptions {
     /// Derive the REAL BIP-84 mainnet path (SLIP-44 coin type 0). Default: Majik's domain-separated path.
     pub standard: bool,
@@ -36,6 +41,7 @@ pub struct BitcoinDerivationOptions {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+/// Signature algorithm selected for Bitcoin key-material signing.
 pub enum BitcoinSignatureScheme {
     #[default]
     Ecdsa,

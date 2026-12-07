@@ -14,8 +14,14 @@ use crate::core::utils::now_iso8601;
 
 /// Stand-in for `MajikUser` — only what identity creation reads.
 #[derive(Debug, Clone)]
+/// Minimal user projection consumed when constructing a Majik Message identity.
+///
+/// This is not a full user/account model; it carries only the user ID and display name
+/// needed by the identity format.
 pub struct MajikUserRef {
+    /// Stable user identifier supplied by the host application's user model.
     pub id: String,
+    /// Non-empty display name used as the default identity label.
     pub display_name: String,
 }
 
@@ -34,24 +40,43 @@ impl MajikUserRef {
 }
 
 #[derive(Debug, Clone, Default)]
+/// Optional label and restriction flag applied when creating a device identity.
 pub struct IdentityOptions {
+    /// Optional label override; when omitted, the contact label or display name is used.
     pub label: Option<String>,
+    /// Whether the generated identity should be marked as restricted.
     pub restricted: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+/// Serializable representation of an integrity-checked Majik Message identity.
+///
+/// The `phash` field detects changes to the identity ID, user ID, public key, or ML key;
+/// it is an integrity checksum, not a digital signature or proof of remote authenticity.
 pub struct MajikMessageIdentityJson {
+    /// Majik Contact/account identifier.
     pub id: String,
+    /// User identifier associated with this device identity.
     pub user_id: String,
+    /// Base64-encoded X25519 public key.
     pub public_key: String,
+    /// Base64-encoded ML-KEM public key used by the contact.
     pub ml_key: String,
+    /// Integrity hash covering user ID, public key, identity ID, and ML key.
     pub phash: String,
+    /// Human-readable identity label.
     pub label: String,
+    /// Identity creation time in ISO 8601 form.
     pub timestamp: String,
+    /// Whether the identity is marked as restricted.
     pub restricted: bool,
 }
 
 #[derive(Debug, Clone)]
+/// Immutable device identity associated with a user and a public Majik Contact.
+///
+/// The core identity fields are private to prevent callers from changing values
+/// without regenerating the integrity hash. Only the display label is mutable.
 pub struct MajikMessageIdentity {
     id: String,
     user_id: String,
@@ -145,27 +170,35 @@ impl MajikMessageIdentity {
         })
     }
 
+    /// Account/contact identifier encoded into this identity.
     pub fn id(&self) -> &str {
         &self.id
     }
+    /// User identifier associated with the identity.
     pub fn user_id(&self) -> &str {
         &self.user_id
     }
+    /// Base64-encoded X25519 public key associated with the identity.
     pub fn public_key(&self) -> &str {
         &self.public_key
     }
+    /// Integrity hash over the user ID, public key, identity ID, and ML key.
     pub fn phash(&self) -> &str {
         &self.phash
     }
+    /// Human-readable display label.
     pub fn label(&self) -> &str {
         &self.label
     }
+    /// Identity creation timestamp in ISO 8601 form.
     pub fn timestamp(&self) -> &str {
         &self.timestamp
     }
+    /// Whether the identity is marked as restricted.
     pub fn restricted(&self) -> bool {
         self.restricted
     }
+    /// Alias for [`MajikMessageIdentity::restricted`].
     pub fn is_restricted(&self) -> bool {
         self.restricted
     }
@@ -184,6 +217,9 @@ impl MajikMessageIdentity {
         phash(&self.user_id, &self.public_key, &self.id, &self.ml_key) == self.phash
     }
 
+    /// Check whether the identity hash matches the supplied user ID and public key.
+    ///
+    /// Returns an error for empty inputs; otherwise returns `false` when the values differ.
     pub fn matches(&self, user_id: &str, public_key: &str) -> MajikKeyResult<bool> {
         if user_id.trim().is_empty() || public_key.trim().is_empty() {
             return Err(MajikKeyError::msg(
@@ -193,6 +229,7 @@ impl MajikMessageIdentity {
         Ok(phash(user_id, public_key, &self.id, &self.ml_key) == self.phash)
     }
 
+    /// Export a detached serializable identity snapshot.
     pub fn to_json(&self) -> MajikMessageIdentityJson {
         MajikMessageIdentityJson {
             id: self.id.clone(),
@@ -206,10 +243,12 @@ impl MajikMessageIdentity {
         }
     }
 
+    /// Reconstruct an identity and validate its timestamp and integrity hash.
     pub fn from_json(json: &MajikMessageIdentityJson) -> MajikKeyResult<Self> {
         Self::new(json.clone())
     }
 
+    /// Parse JSON text and reconstruct an integrity-validated identity.
     pub fn from_json_str(json: &str) -> MajikKeyResult<Self> {
         Self::from_json(&serde_json::from_str(json)?)
     }

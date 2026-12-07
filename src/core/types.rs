@@ -20,19 +20,29 @@ pub type MajikKeyAddress = String;
 /// Base64-encoded SHA-256 digest of a MajikKey's X25519 public key. Doubles as the account `id`.
 pub type MajikKeyFingerprint = String;
 
+/// Base64-encoded Ed25519 public-key bytes in legacy account JSON.
 pub type ED25519PublicKey = String;
+/// Base64-encoded ML-KEM-768 public-key bytes in legacy account JSON.
 pub type MLKEM768PublicKey = String;
+/// Base64-encoded ML-DSA-87 public-key bytes in legacy account JSON.
 pub type MLDSA87PublicKey = String;
+/// Base64-encoded Bitcoin public-key bytes in legacy account JSON.
 pub type BitcoinPublicKey = String;
 
+/// Raw 32-byte Ed25519 public key.
 pub type ED25519RawPublicKey = [u8; 32];
+/// Raw ML-KEM-768 public-key bytes.
 pub type MLKEM768RawPublicKey = Vec<u8>;
+/// Raw ML-DSA-87 public-key bytes.
 pub type MLDSA87RawPublicKey = Vec<u8>;
+/// Raw secp256k1 public-key bytes used by the Bitcoin adapter.
 pub type BitcoinRawPublicKey = Vec<u8>;
 
 /// An X25519 key as raw bytes (TS: `{ raw: Uint8Array }`).
 #[derive(Debug, Clone, PartialEq, Eq)]
+/// Raw X25519 public-key wrapper used by the account and contact APIs.
 pub struct X25519RawKey {
+    /// The 32-byte Montgomery-encoded public key.
     pub raw: [u8; 32],
 }
 
@@ -114,6 +124,7 @@ pub struct MajikKeyJson {
 #[serde(rename_all = "camelCase")]
 pub struct MajikKeyDangerousJson {
     #[serde(flatten)]
+    /// Regular account metadata and encrypted fields; the sibling private-key fields below are plaintext.
     pub base: MajikKeyJson,
     /// ⚠️ Raw X25519 private key, base64.
     pub private_key_base64: String,
@@ -151,11 +162,13 @@ impl Drop for MajikKeyDangerousJson {
 #[serde(rename_all = "camelCase")]
 pub struct Web3Metadata {
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    /// Whether this account stores an opt-in Bitcoin keypair, when reported.
     pub has_bitcoin: Option<bool>,
     /// `true` if this account can derive a Solana keypair (has Ed25519 and is unlocked).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub has_solana: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    /// Whether this account stores an opt-in Ethereum keypair, when reported.
     pub has_ethereum: Option<bool>,
 }
 
@@ -164,9 +177,13 @@ pub struct Web3Metadata {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MajikKeyMetadata {
+    /// Account record identifier; for newly created accounts this equals the X25519 fingerprint.
     pub id: String,
+    /// Base64 SHA-256 digest of the account's X25519 public key.
     pub fingerprint: MajikKeyFingerprint,
+    /// Human-readable account label.
     pub label: String,
+    /// Account creation time in ISO 8601 form.
     pub timestamp: ISODateString,
     /// `true` if private key material is currently purged from memory.
     pub is_locked: bool,
@@ -174,6 +191,7 @@ pub struct MajikKeyMetadata {
     pub kdf_version: u8,
     /// `true` if this account has ML-KEM-768 keys.
     pub has_ml_kem: bool,
+    /// Presence information for optional wallet capabilities.
     pub web3: Web3Metadata,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mnemonic_language: Option<MnemonicLanguage>,
@@ -198,6 +216,7 @@ pub struct MnemonicJson {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub phrase: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    /// BIP-39 wordlist language associated with the plaintext recovery phrase.
     pub language: Option<MnemonicLanguage>,
     /// Backup format version this payload was written with. See `BACKUP_FORMAT_VERSION`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
