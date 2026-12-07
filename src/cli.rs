@@ -16,8 +16,8 @@ use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
 
-use crate::cli_core::operations;
 use crate::cli_core::extended;
+use crate::cli_core::operations;
 use crate::cli_core::output::{print_failure, print_json_result, print_result, CliResult, Stream};
 use crate::cli_core::types::*;
 use crate::cli_core::CliOutcome;
@@ -196,10 +196,18 @@ where
         Commands::AddKeys(a) => exec(json, false, || operations::run_add_keys(a)),
         Commands::Export(a) => exec(json, a.stdout, || operations::run_export(a, json)),
         Commands::Keypair(a) => match &a.command {
-            KeypairCommands::Export(args) => exec(json, args.stdout, || extended::run_keypair_export(args, json)),
-            KeypairCommands::Import(args) => exec(json, false, || extended::run_keypair_import(args)),
-            KeypairCommands::Inspect(args) => exec(json, false, || extended::run_keypair_inspect(args)),
-            KeypairCommands::Validate(args) => exec(json, false, || extended::run_keypair_validate(args)),
+            KeypairCommands::Export(args) => exec(json, args.stdout, || {
+                extended::run_keypair_export(args, json)
+            }),
+            KeypairCommands::Import(args) => {
+                exec(json, false, || extended::run_keypair_import(args))
+            }
+            KeypairCommands::Inspect(args) => {
+                exec(json, false, || extended::run_keypair_inspect(args))
+            }
+            KeypairCommands::Validate(args) => {
+                exec(json, false, || extended::run_keypair_validate(args))
+            }
         },
         Commands::Session(a) => exec(json, false, || extended::run_session(a)),
         Commands::Backup(a) => exec(json, false, || operations::run_backup(a)),
