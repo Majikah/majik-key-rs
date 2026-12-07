@@ -19,7 +19,12 @@ pub fn validate_mnemonic_json_shape(input: &Value) -> BackupResult<MnemonicJson>
         .as_object()
         .ok_or_else(|| invalid("payload is not an object"))?;
     if obj.len() > 5
-        || obj.keys().any(|key| !matches!(key.as_str(), "id" | "seed" | "phrase" | "language" | "version"))
+        || obj.keys().any(|key| {
+            !matches!(
+                key.as_str(),
+                "id" | "seed" | "phrase" | "language" | "version"
+            )
+        })
     {
         return Err(invalid("payload contains unknown or excessive fields"));
     }
@@ -45,8 +50,9 @@ pub fn validate_mnemonic_json_shape(input: &Value) -> BackupResult<MnemonicJson>
     }
     if obj.get("phrase").is_some_and(|value| {
         !value.is_null()
-            && value.as_str().is_none_or(|phrase|
-                phrase.chars().count() > MAX_BACKUP_PHRASE_CHARS)
+            && value
+                .as_str()
+                .is_none_or(|phrase| phrase.chars().count() > MAX_BACKUP_PHRASE_CHARS)
     }) {
         return Err(invalid("`phrase` must be a bounded string when present"));
     }
