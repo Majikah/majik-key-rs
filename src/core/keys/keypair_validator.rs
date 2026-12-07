@@ -26,6 +26,7 @@ use crate::core::keys::registry::{enableable_key_ids, get_algorithm};
 use crate::core::keys::types::KeyStatus;
 
 const VALIDATION_MESSAGE: &[u8] = b"MajikKey standalone keypair validation v1";
+const MAX_KEYPAIR_MATERIAL_BYTES: usize = 64 * 1024;
 
 fn equal_bytes(left: &[u8], right: &[u8]) -> bool {
     if left.len() != right.len() {
@@ -210,9 +211,13 @@ pub(crate) fn validate_keypair(
     public: &[u8],
     private: &[u8],
 ) -> MajikKeyResult<KeyId> {
-    if public.is_empty() || private.is_empty() {
+    if public.is_empty()
+        || private.is_empty()
+        || public.len() > MAX_KEYPAIR_MATERIAL_BYTES
+        || private.len() > MAX_KEYPAIR_MATERIAL_BYTES
+    {
         return Err(MajikKeyError::msg(
-            "Standalone keypair public and private fields must be non-empty",
+            "Standalone keypair public and private fields must be non-empty and no larger than 64 KiB",
         ));
     }
 

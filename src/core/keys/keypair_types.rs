@@ -8,6 +8,9 @@ use crate::core::error::{MajikKeyError, MajikKeyResult};
 use crate::core::keys::key_id::KeyId;
 use crate::core::types::SecretBytes;
 
+pub(crate) const MAX_KEYPAIR_MATERIAL_BYTES: usize = 64 * 1024;
+const MAX_KEYPAIR_BASE64_CHARS: usize = MAX_KEYPAIR_MATERIAL_BYTES.div_ceil(3) * 4;
+
 /// Byte material accepted by standalone JSON import: JSON byte array or base64 string.
 ///
 /// Both variants own zeroizing storage because they may contain private material.
@@ -39,31 +42,29 @@ impl MajikKeypairBytesInput {
     pub(crate) fn copy_to_secret_bytes(&self, field: &str) -> MajikKeyResult<SecretBytes> {
         match self {
             Self::Bytes(bytes) => {
-                if bytes.is_empty() {
+                if bytes.is_empty() || bytes.len() > MAX_KEYPAIR_MATERIAL_BYTES {
                     return Err(MajikKeyError::msg(format!(
-                        "Standalone keypair {field} must not be empty"
+                        "Standalone keypair {field} must be non-empty and no larger than 64 KiB"
                     )));
                 }
                 Ok(Zeroizing::new(bytes.to_vec()))
             }
             Self::Base64(value) => {
-                if value.is_empty() {
+                if value.is_empty() || value.len() > MAX_KEYPAIR_BASE64_CHARS {
                     return Err(MajikKeyError::msg(format!(
-                        "Standalone keypair {field} must not be empty"
+                        "Standalone keypair {field} base64 exceeds the 64 KiB decoded-material limit"
                     )));
                 }
-                let decoded = B64.decode(value.as_bytes())?;
-                if B64.encode(&decoded) != value.as_str() {
+                let decoded = Zeroizing::new(B64.decode(value.as_bytes())?);
+                if decoded.is_empty()
+                    || decoded.len() > MAX_KEYPAIR_MATERIAL_BYTES
+                    || B64.encode(&decoded[..]) != value.as_str()
+                {
                     return Err(MajikKeyError::msg(format!(
-                        "Standalone keypair {field} must use canonical padded base64"
+                        "Standalone keypair {field} must use canonical padded base64 within the 64 KiB limit"
                     )));
                 }
-                if decoded.is_empty() {
-                    return Err(MajikKeyError::msg(format!(
-                        "Standalone keypair {field} must not be empty"
-                    )));
-                }
-                Ok(Zeroizing::new(decoded))
+                Ok(decoded)
             }
         }
     }
@@ -71,31 +72,29 @@ impl MajikKeypairBytesInput {
     pub(crate) fn into_secret_bytes(self, field: &str) -> MajikKeyResult<SecretBytes> {
         match self {
             Self::Bytes(bytes) => {
-                if bytes.is_empty() {
+                if bytes.is_empty() || bytes.len() > MAX_KEYPAIR_MATERIAL_BYTES {
                     return Err(MajikKeyError::msg(format!(
-                        "Standalone keypair {field} must not be empty"
+                        "Standalone keypair {field} must be non-empty and no larger than 64 KiB"
                     )));
                 }
                 Ok(bytes)
             }
             Self::Base64(value) => {
-                if value.is_empty() {
+                if value.is_empty() || value.len() > MAX_KEYPAIR_BASE64_CHARS {
                     return Err(MajikKeyError::msg(format!(
-                        "Standalone keypair {field} must not be empty"
+                        "Standalone keypair {field} base64 exceeds the 64 KiB decoded-material limit"
                     )));
                 }
-                let decoded = B64.decode(value.as_bytes())?;
-                if B64.encode(&decoded) != value.as_str() {
+                let decoded = Zeroizing::new(B64.decode(value.as_bytes())?);
+                if decoded.is_empty()
+                    || decoded.len() > MAX_KEYPAIR_MATERIAL_BYTES
+                    || B64.encode(&decoded[..]) != value.as_str()
+                {
                     return Err(MajikKeyError::msg(format!(
-                        "Standalone keypair {field} must use canonical padded base64"
+                        "Standalone keypair {field} must use canonical padded base64 within the 64 KiB limit"
                     )));
                 }
-                if decoded.is_empty() {
-                    return Err(MajikKeyError::msg(format!(
-                        "Standalone keypair {field} must not be empty"
-                    )));
-                }
-                Ok(Zeroizing::new(decoded))
+                Ok(decoded)
             }
         }
     }
@@ -160,7 +159,7 @@ pub struct MajikKeypairBase64Json {
 /// Standalone JSON input. The namespace can be omitted only when the supplied
 /// public/private pair uniquely identifies one supported algorithm.
 #[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct MajikKeypairJsonInput {
     #[serde(default)]
     pub id: Option<String>,

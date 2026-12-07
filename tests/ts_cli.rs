@@ -729,8 +729,33 @@ fn standalone_keypair_cli_exports_all_formats_validates_and_imports() {
     let o = run(&["keypair", "validate", &cbor_pair, "--json"], &[]);
     assert_eq!(code(&o), 0, "{}", err(&o));
 
-    let o = run(
+    // Import fails closed without the destination recovery phrase, even
+    // when the destination passphrase is supplied.
+    let missing_phrase = run(
         &["keypair", "import", &destination, &cbor_pair, "--json"],
+        &[("MAJIK_KEY_PASSPHRASE", "destination passphrase 123")],
+    );
+    assert_eq!(code(&missing_phrase), 1);
+    let missing_phrase_output = format!("{}{}", err(&missing_phrase), out(&missing_phrase));
+    assert!(
+        missing_phrase_output
+            .to_lowercase()
+            .contains("interactive terminal"),
+        "expected a non-interactive recovery-phrase prompt error, got: {missing_phrase_output}"
+    );
+    let before_import: Value = read_json(&sb.path("destination.json"));
+    assert!(!before_import["keys"].to_string().contains("pq:ml-kem-512"));
+
+    let o = run(
+        &[
+            "keypair",
+            "import",
+            &destination,
+            &cbor_pair,
+            "--mnemonic-file",
+            &phrase,
+            "--json",
+        ],
         &[("MAJIK_KEY_PASSPHRASE", "destination passphrase 123")],
     );
     assert_eq!(code(&o), 0, "{}", err(&o));

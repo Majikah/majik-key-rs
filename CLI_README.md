@@ -1366,13 +1366,18 @@ protected like a secret.
 
     majik-key keypair inspect ./ml-dsa-87.cbor
     majik-key keypair validate ./ml-dsa-87.cbor
-    majik-key keypair import ./bob.mjkkey ./ml-dsa-87.cbor
+    majik-key keypair import ./bob.mjkkey ./ml-dsa-87.cbor \
+      --mnemonic-file ./bob.mnemonic.json
 
 Input JSON accepts both byte-array fields and Base64 strings. CBOR is detected
-from a .cbor filename unless --format is explicitly supplied. Import uses the
-library's MajikKey::add_keypair() validation path, preserves the destination
-account's lock state, and migrates legacy PBKDF2 accounts to Argon2id before
-adding a standalone keypair.
+from a .cbor filename unless --format is explicitly supplied. Import requires
+the destination account's recovery phrase through --mnemonic-file,
+MAJIK_KEY_MNEMONIC, or a hidden interactive prompt; the phrase is never
+accepted as a command-line argument. It proves that the imported public and
+private material is reproducible from that account. The destination passphrase
+separately authorizes writing the encrypted vault. Import preserves lock state
+and migrates legacy PBKDF2 accounts to Argon2id before adding the standalone
+keypair.
 
 Derived views (for example, web3:sol) cannot be exported or imported as
 independent stored keypairs.
@@ -1386,6 +1391,12 @@ export <path> [json|mjkkey], and exit. Unlock state exists only inside the
 running process; it is never persisted by a one-shot command. The account is
 locked and its private-key buffers are zeroized when the session exits or is
 cancelled.
+
+Every CLI file input is bounded to 32 MiB (mnemonic files to 128 KiB), and
+archive extraction enforces entry, total-size, and compression-ratio limits.
+New sensitive output files request owner-only 0600 permissions on POSIX.
+Windows does not expose POSIX mode bits through Rust metadata; there, files
+inherit the ACL of their containing directory, which must be access-controlled.
 
 Both majik-key and mjkkey binaries expose the same command tree. The CLI
 remains opt-in through the Cargo cli feature.

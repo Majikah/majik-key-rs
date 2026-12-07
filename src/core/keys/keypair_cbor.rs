@@ -9,6 +9,10 @@ use std::collections::BTreeSet;
 use crate::core::error::{MajikKeyError, MajikKeyResult};
 use crate::core::types::SecretBytes;
 
+pub(crate) const MAX_KEYPAIR_CBOR_BYTES: usize = 256 * 1024;
+const MAX_KEYPAIR_MATERIAL_BYTES: usize = 64 * 1024;
+const MAX_KEYPAIR_ID_BYTES: usize = 128;
+
 pub(crate) struct DecodedKeypairCbor {
     pub id: Option<String>,
     pub public: Vec<u8>,
@@ -51,6 +55,16 @@ fn push_bytes(out: &mut Vec<u8>, value: &[u8]) -> MajikKeyResult<()> {
 /// Encode a deterministic three-entry keypair CBOR map.
 /// The returned buffer contains plaintext private key material.
 pub(crate) fn encode(id: &str, public: &[u8], private: &[u8]) -> MajikKeyResult<SecretBytes> {
+    if id.len() > MAX_KEYPAIR_ID_BYTES
+        || public.is_empty()
+        || public.len() > MAX_KEYPAIR_MATERIAL_BYTES
+        || private.is_empty()
+        || private.len() > MAX_KEYPAIR_MATERIAL_BYTES
+    {
+        return Err(MajikKeyError::msg(
+            "Standalone keypair CBOR fields exceed their supported size limits",
+        ));
+    }
     let mut out = Vec::with_capacity(id.len() + public.len() + private.len() + 32);
     push_len(&mut out, 5, 3)?;
     // Canonical CBOR ordering by encoded key length, then bytewise.
@@ -142,6 +156,11 @@ impl<'a> Reader<'a> {
 
     fn read_text(&mut self) -> MajikKeyResult<String> {
         let len = self.read_len(3)?;
+        if len > MAX_KEYPAIR_ID_BYTES {
+            return Err(MajikKeyError::msg(
+                "Standalone keypair CBOR id exceeds the 128-byte limit",
+            ));
+        }
         let bytes = self.read_exact(len)?;
         String::from_utf8(bytes.to_vec())
             .map_err(|_| MajikKeyError::msg("Invalid UTF-8 in standalone keypair CBOR"))
@@ -149,14 +168,19 @@ impl<'a> Reader<'a> {
 
     fn read_bytes(&mut self) -> MajikKeyResult<Vec<u8>> {
         let len = self.read_len(2)?;
+        if len == 0 || len > MAX_KEYPAIR_MATERIAL_BYTES {
+            return Err(MajikKeyError::msg(
+                "Standalone keypair CBOR material must be non-empty and no larger than 64 KiB",
+            ));
+        }
         Ok(self.read_exact(len)?.to_vec())
     }
 }
 
 pub(crate) fn decode(bytes: &[u8]) -> MajikKeyResult<DecodedKeypairCbor> {
-    if bytes.is_empty() {
+    if bytes.is_empty() || bytes.len() > MAX_KEYPAIR_CBOR_BYTES {
         return Err(MajikKeyError::msg(
-            "Standalone keypair CBOR must not be empty",
+            "Standalone keypair CBOR must be non-empty and no larger than 256 KiB",
         ));
     }
 

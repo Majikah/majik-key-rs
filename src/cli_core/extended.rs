@@ -16,6 +16,7 @@ use super::io::{
 use super::key::{
     describe_key, load_key_file, lock_key, parse_key_ids, serialize_key, unlock_key, LoadedKey,
 };
+use super::operations::read_mnemonic_input;
 use super::output::CliResult;
 use super::prompt::{
     get_passphrase, is_interactive, read_hidden, read_line, PassphraseSource, ENV_PASSPHRASE,
@@ -326,6 +327,16 @@ pub fn run_keypair_import(args: &KeypairImportArgs) -> CliOutcome<CliResult> {
         ));
     }
 
+    let (mnemonic, file_language) = read_mnemonic_input(args.mnemonic_file.as_deref())?;
+    if file_language
+        .as_ref()
+        .is_some_and(|language| language != loaded.key.mnemonic_language().as_str())
+    {
+        return Err(CliError::new(
+            "Mnemonic file language does not match the destination account's BIP-39 language.",
+        ));
+    }
+
     let passphrase = get_passphrase(
         PassphraseSource::from_flag(args.passphrase.passphrase_stdin),
         "Passphrase: ",
@@ -338,7 +349,7 @@ pub fn run_keypair_import(args: &KeypairImportArgs) -> CliOutcome<CliResult> {
     if migrated {
         loaded.key.migrate(&passphrase)?;
     }
-    let id: KeyId = loaded.key.add_keypair(&pair, &passphrase)?;
+    let id: KeyId = loaded.key.add_keypair(&pair, &mnemonic, &passphrase)?;
     let file = save_account(&mut loaded, &args.write)?;
 
     Ok(CliResult::ok(

@@ -440,15 +440,26 @@ impl KeyStore {
         }
     }
 
-    /// Add keys after the fact (`add_keys()`). Caller has already sealed `secret_key`.
+    /// Add one sealed key slot after validating uniqueness.
     pub fn add(&mut self, slot: KeySlot) -> MajikKeyResult<()> {
-        if self.slots.contains_key(&slot.id) {
-            return Err(MajikKeyError::msg(format!(
-                "\"{}\" already exists on this account",
-                slot.id
-            )));
+        self.add_many(vec![slot])
+    }
+
+    /// Atomically register a batch of fully staged slots. Checks both existing
+    /// slots and duplicates inside the batch before mutating the registry.
+    pub fn add_many(&mut self, slots: Vec<KeySlot>) -> MajikKeyResult<()> {
+        let mut seen = std::collections::HashSet::with_capacity(slots.len());
+        for slot in &slots {
+            if self.slots.contains_key(&slot.id) || !seen.insert(slot.id) {
+                return Err(MajikKeyError::msg(format!(
+                    "\"{}\" already exists on this account",
+                    slot.id
+                )));
+            }
         }
-        self.slots.insert(slot.id, slot);
+        for slot in slots {
+            self.slots.insert(slot.id, slot);
+        }
         Ok(())
     }
 

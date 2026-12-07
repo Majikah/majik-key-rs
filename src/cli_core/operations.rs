@@ -6,12 +6,12 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 use unicode_normalization::UnicodeNormalization;
-use zeroize::Zeroizing;
+use zeroize::{Zeroize, Zeroizing};
 
 use super::errors::{CliError, CliOutcome};
 use super::io::{
-    read_bytes, read_text, resolve_cli_path, resolve_output_path, short_fingerprint, slugify,
-    write_json_secure, write_secure_file,
+    read_bytes, read_bytes_with_limit, resolve_cli_path, resolve_output_path, short_fingerprint,
+    slugify, write_json_secure, write_secure_file,
 };
 use super::key::{
     default_key_file_name, describe_key, enum_str, load_key_file, lock_key, parse_key_ids,
@@ -23,11 +23,36 @@ use super::prompt::{
     prompt_mnemonic, read_hidden, PassphraseSource, ENV_NEW_PASSPHRASE, ENV_PASSPHRASE,
 };
 use super::types::*;
+use crate::core::backup::validator::validate_mnemonic_json_shape;
 use crate::{
     algorithm, derive_keys, fingerprint_from_public_raw, generate_random_bytes, looks_like_png,
     looks_like_zip, mnemonic_to_seed, BackupSeed, CreateBackupParams, KeyId, MajikKey,
     MajikKeyBackup, MajikKeyCreateOptions, MnemonicLanguage, ToZipOptions,
 };
+
+struct ZeroizingJsonValue(Value);
+
+impl Drop for ZeroizingJsonValue {
+    fn drop(&mut self) {
+        fn wipe(value: &mut Value) {
+            match value {
+                Value::String(value) => value.zeroize(),
+                Value::Array(values) => {
+                    for value in values {
+                        wipe(value);
+                    }
+                }
+                Value::Object(values) => {
+                    for value in values.values_mut() {
+                        wipe(value);
+                    }
+                }
+                _ => {}
+            }
+        }
+        wipe(&mut self.0);
+    }
+}
 
 // ─── Shared helpers ─────────────────────────────────────────────────────────
 
@@ -76,32 +101,38 @@ fn confirm_dangerous(fingerprint: &str, yes: bool) -> CliOutcome<()> {
 }
 
 /// Mnemonic from a file (plain text or MnemonicJSON), env var, or hidden prompt.
-fn read_mnemonic_input(
+pub(crate) fn read_mnemonic_input(
     mnemonic_file: Option<&str>,
 ) -> CliOutcome<(Zeroizing<String>, Option<String>)> {
     let Some(file) = mnemonic_file else {
         return Ok((prompt_mnemonic("Recovery phrase: ")?, None));
     };
 
-    let text = Zeroizing::new(read_text(&resolve_cli_path(file))?);
+    let bytes = Zeroizing::new(read_bytes_with_limit(&resolve_cli_path(file), 128 * 1024)?);
+    let text = Zeroizing::new(String::from_utf8(bytes.to_vec()).map_err(|error| {
+        let mut invalid_bytes = error.into_bytes();
+        invalid_bytes.zeroize();
+        CliError::new("Mnemonic file is not valid UTF-8")
+    })?);
     let trimmed = text.trim();
 
     if trimmed.starts_with('{') {
-        if let Ok(parsed) = serde_json::from_str::<Value>(trimmed) {
-            if let Some(seed) = parsed.get("seed").and_then(Value::as_array) {
-                let words: Vec<&str> = seed.iter().filter_map(Value::as_str).collect();
-                let mnemonic = Zeroizing::new(normalize_mnemonic(&words.join(" ")));
-                assert_mnemonic_shape(&mnemonic)?;
-                let language = parsed
-                    .get("language")
-                    .and_then(Value::as_str)
-                    .map(str::to_string);
-                return Ok((mnemonic, language));
-            }
-        }
+        let parsed = serde_json::from_str::<Value>(trimmed)
+            .map_err(|error| CliError::new(format!("MnemonicJSON is invalid: {error}")))?;
+        let parsed = ZeroizingJsonValue(parsed);
+        let backup = validate_mnemonic_json_shape(&parsed.0)
+            .map_err(|error| CliError::new(error.to_string()))?;
+        let joined = Zeroizing::new(backup.seed.join(" "));
+        let mnemonic = Zeroizing::new(normalize_mnemonic(&joined)?);
+        assert_mnemonic_shape(&mnemonic)?;
+        let language = backup
+            .language
+            .as_ref()
+            .map(|language| language.as_str().to_string());
+        return Ok((mnemonic, language));
     }
 
-    let mnemonic = Zeroizing::new(normalize_mnemonic(trimmed));
+    let mnemonic = Zeroizing::new(normalize_mnemonic(trimmed)?);
     assert_mnemonic_shape(&mnemonic)?;
     Ok((mnemonic, None))
 }
