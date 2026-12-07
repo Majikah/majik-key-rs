@@ -1,5 +1,6 @@
 //! Rust counterparts to TypeScript `key-store.test.ts`.
 
+use majik_key::core::utils::array_to_base64;
 use majik_key::*;
 use serde_json::json;
 use std::collections::BTreeMap;
@@ -80,7 +81,7 @@ fn reseal_prepares_without_mutation_and_commits_new_blobs() {
         .unwrap();
     assert_eq!(store.to_entries(), entries_before);
 
-    store.commit_reseal(prepared);
+    store.commit_reseal(prepared).unwrap();
     store.lock();
     assert!(store.unlock(&VaultKeys::uniform(&old_key)).is_err());
     assert!(!store.is_unlocked());
@@ -119,8 +120,8 @@ fn unknown_entries_are_preserved_but_prevent_resealing() {
     let mut entries = fresh(&aes_key).to_entries();
     let future: KeyEntryJson = serde_json::from_value(json!({
         "id": "pq:future-kem-9000",
-        "publicKey": "AAAA",
-        "encryptedSecretKey": "BBBB",
+        "publicKey": array_to_base64(&[1u8; 32]),
+        "encryptedSecretKey": array_to_base64(&[2u8; 28]),
         "derivation": {"scheme": "future", "version": 9},
         "newEntryField": {"preserve": true}
     }))
@@ -156,4 +157,153 @@ fn duplicate_malformed_and_unknown_secret_ids_are_rejected() {
     let mut store = fresh(&[7u8; 32]);
     let unknown_secret = BTreeMap::from([(KeyId::Eth, Zeroizing::new(vec![1]))]);
     assert!(store.attach_secrets(unknown_secret).is_err());
+}
+
+#[test]
+fn authenticated_blob_cannot_unlock_against_a_substituted_public_key() {
+    let aes_key = [11u8; 32];
+    let source = fresh(&aes_key);
+    let mut entries = source.to_entries();
+    let x_entry = entries
+        .iter_mut()
+        .find(|entry| entry.id == KeyId::X25519.as_str())
+        .unwrap();
+    x_entry.public_key = majik_key::core::utils::array_to_base64(&[7u8; 32]);
+
+    let mut restored = KeyStore::from_entries(&entries).unwrap();
+    assert!(restored.unlock(&VaultKeys::uniform(&aes_key)).is_err());
+    assert!(!restored.is_unlocked());
+    assert!(restored.get_secret_key(KeyId::X25519).is_err());
+}
+
+#[test]
+fn dangerous_secret_attachment_requires_every_matching_encrypted_key() {
+    let aes_key = [12u8; 32];
+    let source = fresh(&aes_key);
+    let mut restored = KeyStore::from_entries(&source.to_entries()).unwrap();
+    let partial = BTreeMap::from([(
+        KeyId::X25519,
+        Zeroizing::new(source.get_secret_key(KeyId::X25519).unwrap().to_vec()),
+    )]);
+
+    assert!(restored.attach_secrets(partial).is_err());
+    assert!(!restored.is_unlocked());
+    for id in IDS {
+        assert!(restored.get_secret_key(id).is_err());
+    }
+}
+
+#[test]
+fn reseal_commit_rejects_partial_updates_without_mutating_the_store() {
+    let old_key = [13u8; 32];
+    let new_key = [14u8; 32];
+    let mut store = fresh(&old_key);
+    let before = store.to_entries();
+    let mut prepared = store
+        .prepare_reseal(&VaultKeys::uniform(&old_key), &new_key)
+        .unwrap();
+    prepared.remove(&KeyId::X25519);
+
+    assert!(store.commit_reseal(prepared).is_err());
+    assert_eq!(store.to_entries(), before);
+    assert!(store.is_unlocked());
+}
+
+#[test]
+fn known_entry_derivation_metadata_and_base64_are_strict() {
+    let aes_key = [15u8; 32];
+    let source = fresh(&aes_key);
+    let mut bad_derivation = source.to_entries();
+    bad_derivation[0].derivation.version += 1;
+    assert!(KeyStore::from_entries(&bad_derivation).is_err());
+
+    let mut noncanonical = source.to_entries();
+    noncanonical[0].public_key.push(' ');
+    assert!(KeyStore::from_entries(&noncanonical).is_err());
+}
+
+#[test]
+fn known_public_key_lengths_are_validated_at_every_admission_boundary() {
+    let aes_key = [21u8; 32];
+    let source = fresh(&aes_key);
+
+    let mut entries = source.to_entries();
+    let x_entry = entries
+        .iter_mut()
+        .find(|entry| entry.id == KeyId::X25519.as_str())
+        .unwrap();
+    x_entry.public_key = array_to_base64(&[7u8; 31]);
+    assert!(KeyStore::from_entries(&entries).is_err());
+
+    let mut legacy = source.to_legacy_json();
+    legacy.public_key = array_to_base64(&[7u8; 31]);
+    assert!(KeyStore::from_legacy_json(&legacy).is_err());
+
+    let malformed_add = KeySlot {
+        id: KeyId::Eth,
+        public_key: vec![0u8; 32],
+        encrypted_secret_key: Some(vec![0u8; 28]),
+        secret_key: None,
+        derivation: algorithm(KeyId::Eth).derivation.clone(),
+        created_at: None,
+    };
+    let mut empty = KeyStore::default();
+    assert!(empty.add(malformed_add).is_err());
+    assert!(!empty.has(KeyId::Eth));
+}
+
+#[test]
+fn opaque_entries_still_require_canonical_base64_and_valid_ciphertext_framing() {
+    let aes_key = [22u8; 32];
+    let original = fresh(&aes_key);
+    let future: KeyEntryJson = serde_json::from_value(json!({
+        "id": "pq:future-kem-9000",
+        "publicKey": array_to_base64(&[1u8; 32]),
+        "encryptedSecretKey": array_to_base64(&[2u8; 28]),
+        "derivation": {"scheme": "future", "version": 9},
+        "newEntryField": {"preserve": true}
+    }))
+    .unwrap();
+
+    let mut noncanonical = original.to_entries();
+    let mut bad = future.clone();
+    bad.public_key.push(' ');
+    noncanonical.push(bad);
+    assert!(KeyStore::from_entries(&noncanonical).is_err());
+
+    let mut short_ciphertext = original.to_entries();
+    let mut bad = future;
+    bad.encrypted_secret_key = Some(array_to_base64(&[2u8; 27]));
+    short_ciphertext.push(bad);
+    assert!(KeyStore::from_entries(&short_ciphertext).is_err());
+}
+
+#[test]
+fn falcon_entries_are_preserved_opaque_and_never_unlocked_in_rust() {
+    let aes_key = [23u8; 32];
+    let mut entries = fresh(&aes_key).to_entries();
+    let falcon: KeyEntryJson = serde_json::from_value(json!({
+        "id": KeyId::Falcon512.as_str(),
+        "publicKey": array_to_base64(&[3u8; 32]),
+        "encryptedSecretKey": array_to_base64(&[4u8; 28]),
+        "derivation": algorithm(KeyId::Falcon512).derivation.clone(),
+        "createdAt": "2026-12-07T00:00:00.000Z"
+    }))
+    .unwrap();
+    entries.push(falcon.clone());
+
+    let mut store = KeyStore::from_entries(&entries).unwrap();
+    assert!(!store.has(KeyId::Falcon512));
+    assert!(store.slot(KeyId::Falcon512).is_none());
+    assert!(store.has_opaque_secrets());
+    assert_eq!(store.to_entries().last().unwrap(), &falcon);
+
+    // Supported slots still unlock; the opaque Falcon ciphertext is never
+    // decrypted or surfaced as a validated private key.
+    store.unlock(&VaultKeys::uniform(&aes_key)).unwrap();
+    assert!(store.is_unlocked());
+    assert!(store.peek_secret_key(KeyId::Falcon512).is_none());
+    assert!(store
+        .prepare_reseal(&VaultKeys::uniform(&aes_key), &[5u8; 32])
+        .is_err());
 }

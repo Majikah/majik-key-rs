@@ -215,8 +215,8 @@ fn export_failure_still_leaves_the_source_account_locked() {
         .unwrap()
         .push(serde_json::json!({
             "id": "future:opaque",
-            "publicKey": "AQ==",
-            "encryptedSecretKey": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=",
+            "publicKey": B64.encode([1u8; 32]),
+            "encryptedSecretKey": B64.encode([2u8; 28]),
             "derivation": {
                 "scheme": "future-v1",
                 "version": 1

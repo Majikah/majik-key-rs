@@ -174,6 +174,54 @@ validate_slh_dsa!(validate_slh_shake_192f, slh_dsa_shake_192f);
 validate_slh_dsa!(validate_slh_shake_256s, slh_dsa_shake_256s);
 validate_slh_dsa!(validate_slh_shake_256f, slh_dsa_shake_256f);
 
+/// Validate the public-key encoding for a supported stored namespace.
+///
+/// This mirrors the TypeScript registry adapter's exact public-key length
+/// boundary. Pair correspondence is checked separately whenever private
+/// material is available.
+pub(crate) fn validate_public_key(id: KeyId, public: &[u8]) -> MajikKeyResult<()> {
+    let expected = match id {
+        KeyId::X25519 | KeyId::Ed25519 | KeyId::Sol => 32,
+        KeyId::Btc | KeyId::Eth => 33,
+        KeyId::MlKem512 => 800,
+        KeyId::MlKem768 => 1184,
+        KeyId::MlKem1024 => 1568,
+        KeyId::MlDsa44 => 1312,
+        KeyId::MlDsa65 => 1952,
+        KeyId::MlDsa87 => 2592,
+        KeyId::SlhDsaSha2_128s
+        | KeyId::SlhDsaSha2_128f
+        | KeyId::SlhDsaShake128s
+        | KeyId::SlhDsaShake128f => 32,
+        KeyId::SlhDsaSha2_192s
+        | KeyId::SlhDsaSha2_192f
+        | KeyId::SlhDsaShake192s
+        | KeyId::SlhDsaShake192f => 48,
+        KeyId::SlhDsaSha2_256s
+        | KeyId::SlhDsaSha2_256f
+        | KeyId::SlhDsaShake256s
+        | KeyId::SlhDsaShake256f => 64,
+        KeyId::Falcon512
+        | KeyId::Falcon1024
+        | KeyId::Hqc128
+        | KeyId::Hqc192
+        | KeyId::Hqc256
+        | KeyId::FnDsa512
+        | KeyId::FnDsa1024
+        | KeyId::Lms => {
+            return Err(MajikKeyError::msg(format!(
+                "Public-key validation is unavailable for namespace {id} in this Rust version"
+            )));
+        }
+    };
+    if public.len() != expected {
+        return Err(MajikKeyError::msg(format!(
+            "Public key for {id} must contain exactly {expected} bytes"
+        )));
+    }
+    Ok(())
+}
+
 fn validate_for_id(id: KeyId, public: &[u8], private: &[u8]) -> bool {
     use KeyId::*;
     match id {
