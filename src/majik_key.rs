@@ -1238,7 +1238,7 @@ impl MajikKey {
             VaultKeys::split(&old_primary, old_argon.as_deref())
         };
         let blobs = self.store.prepare_reseal(&old_keys, &new_key)?;
-        self.store.commit_reseal(blobs);
+        self.store.commit_reseal(blobs)?;
         self.salt = array_to_base64(&new_salt);
         self.kdf_version = KdfVersion::Argon2id;
         Ok(())
@@ -1461,8 +1461,8 @@ impl MajikKey {
         label: Option<&str>,
         options: &MajikKeyCreateOptions,
     ) -> MajikKeyResult<MajikKey> {
-        if backup.is_empty() {
-            return Err(MajikKeyError::msg("Backup must be a non-empty string"));
+        if backup.is_empty() || backup.len() > 128 * 1024 {
+            return Err(MajikKeyError::msg("Backup must be non-empty and no larger than 128 KiB"));
         }
         MajikKeyValidator::validate_mnemonic(mnemonic)?;
         MajikKeyValidator::validate_passphrase(passphrase, "Passphrase")?;
@@ -1472,32 +1472,71 @@ impl MajikKey {
         let ids = Self::resolve_create_keys(options)?;
         validate_mnemonic_in(mnemonic, language)?;
 
-        let parsed: BackupBlob = serde_json::from_str(&base64_to_utf8(backup)?)
-            .map_err(|e| MajikKeyError::with_cause("Invalid backup format", e))?;
-        if parsed.iv.is_empty()
-            || parsed.ciphertext.is_empty()
-            || parsed.public_key.is_empty()
-            || parsed.fingerprint.is_empty()
-        {
-            return Err(MajikKeyError::msg("Invalid backup format"));
+        let raw_backup = base64_to_uint8array(backup)?;
+        if raw_backup.len() > 64 * 1024 || array_to_base64(&raw_backup) != backup {
+            return Err(MajikKeyError::msg("Backup must use bounded canonical base64"));
         }
-        let backup_kdf = KdfVersion::from_u8(parsed.backup_kdf_version.unwrap_or(1));
+        let backup_json = String::from_utf8(raw_backup)
+            .map_err(|_| MajikKeyError::msg("Backup payload is not valid UTF-8"))?;
+        let value: serde_json::Value = serde_json::from_str(&backup_json)
+            .map_err(|e| MajikKeyError::with_cause("Invalid backup format", e))?;
+        let object = value.as_object()
+            .ok_or_else(|| MajikKeyError::msg("Invalid backup format: expected an object"))?;
+        if object.len() > 7 || object.keys().any(|key| {
+            !matches!(key.as_str(), "id" | "iv" | "ciphertext" | "publicKey" | "fingerprint" | "backupKdfVersion" | "backupSaltVersion")
+        }) {
+            return Err(MajikKeyError::msg("Backup contains unknown or excessive fields"));
+        }
+        let parsed: BackupBlob = serde_json::from_value(value)
+            .map_err(|e| MajikKeyError::with_cause("Invalid backup format", e))?;
+        if parsed.iv.len() > 64
+            || parsed.ciphertext.len() > 128
+            || parsed.public_key.len() > 64
+            || parsed.fingerprint.len() > 64
+            || parsed.id.as_ref().is_some_and(|value| value.len() > 256)
+        {
+            return Err(MajikKeyError::msg("Backup contains oversized fields"));
+        }
+        if parsed.backup_salt_version.is_some_and(|v| !matches!(v, 1 | 2)) {
+            return Err(MajikKeyError::msg(format!(
+                "Unsupported mnemonic backup salt version: {}",
+                parsed.backup_salt_version.unwrap()
+            )));
+        }
+        let backup_kdf = parsed.backup_kdf_version
+            .map(KdfVersion::try_from)
+            .transpose()
+            .map_err(MajikKeyError::msg)?
+            .unwrap_or(KdfVersion::Pbkdf2);
 
-        // Verify the mnemonic is correct before the expensive re-derivation.
-        Self::verify_backup_decryption(
+        // Verify the AEAD first, then bind every identity field to the
+        // mnemonic-derived account before accepting this recovery artifact.
+        let backup_secret = Self::verify_backup_decryption(
             &parsed.iv,
             &parsed.ciphertext,
             mnemonic,
             backup_kdf,
             parsed.backup_salt_version,
         )?;
+        let backup_public = base64_to_uint8array(&parsed.public_key)?;
+        if backup_public.len() != 32 || array_to_base64(&backup_public) != parsed.public_key {
+            return Err(MajikKeyError::msg("Invalid backup X25519 public key"));
+        }
+        if parsed.fingerprint.is_empty() || parsed.fingerprint.len() > 64 {
+            return Err(MajikKeyError::msg("Invalid backup fingerprint"));
+        }
 
         let d = Self::derive_from_mnemonic(mnemonic, language, passphrase, &ids)?;
+        if !constant_time_eq(&backup_public, &d.x_public)
+            || parsed.fingerprint != d.fingerprint
+            || !constant_time_eq(&backup_secret, &d.x_secret)
+        {
+            return Err(MajikKeyError::msg(
+                "Backup identity does not match the supplied mnemonic-derived X25519 keypair",
+            ));
+        }
         Self::new(MajikKeyInit {
-            id: parsed
-                .id
-                .filter(|s| !s.is_empty())
-                .unwrap_or_else(|| d.fingerprint.clone()),
+            id: parsed.id.filter(|s| !s.is_empty()).unwrap_or_else(|| d.fingerprint.clone()),
             fingerprint: d.fingerprint,
             salt: d.salt,
             backup: backup.to_string(),
@@ -1559,22 +1598,34 @@ impl MajikKey {
         mnemonic: &str,
         kdf: KdfVersion,
         salt_version: Option<u8>,
-    ) -> MajikKeyResult<()> {
-        let iv = base64_to_array_buffer(iv_b64)?;
-        let ct = base64_to_array_buffer(ct_b64)?;
+    ) -> MajikKeyResult<SecretBytes> {
+        let iv = base64_to_uint8array(iv_b64)?;
+        let ct = base64_to_uint8array(ct_b64)?;
         let fail =
             || MajikKeyError::msg("Failed to decrypt backup — invalid mnemonic or corrupted data");
+        if iv.len() != IV_LENGTH
+            || array_to_base64(&iv) != iv_b64
+            || ct.len() != 32 + 16
+            || array_to_base64(&ct) != ct_b64
+        {
+            return Err(fail());
+        }
 
         let key = match kdf {
             KdfVersion::Argon2id => {
-                derive_key_from_mnemonic_argon2(mnemonic, backup_salt_for(salt_version).as_bytes())?
+                let salt = backup_salt_for(salt_version)
+                    .ok_or_else(|| MajikKeyError::msg(format!(
+                        "Unsupported mnemonic backup salt version: {}",
+                        salt_version.unwrap_or_default()
+                    )))?;
+                derive_key_from_mnemonic_argon2(mnemonic, salt.as_bytes())?
             }
             // PBKDF2 backups predate salt versioning: always the legacy salt.
             KdfVersion::Pbkdf2 => {
                 derive_key_from_mnemonic(mnemonic, LEGACY_MAJIK_MNEMONIC_SALT.as_bytes())
             }
         };
-        aes_gcm_decrypt(&key, &iv, &ct).map(|_| ()).ok_or_else(fail)
+        aes_gcm_decrypt(&key, &iv, &ct).filter(|plaintext| plaintext.len() == 32).ok_or_else(fail)
     }
 
     fn export_mnemonic_backup_inner(
@@ -1584,7 +1635,8 @@ impl MajikKey {
         private_raw: &[u8],
         mnemonic: &str,
     ) -> MajikKeyResult<String> {
-        let salt = backup_salt_for(Some(BACKUP_SALT_WRITE_VERSION));
+        let salt = backup_salt_for(Some(BACKUP_SALT_WRITE_VERSION))
+            .ok_or_else(|| MajikKeyError::msg("Unsupported backup salt write version"))?;
         let key = derive_key_from_mnemonic_argon2(mnemonic, salt.as_bytes())?;
         let iv = generate_random_bytes(IV_LENGTH);
         let ciphertext = aes_gcm_encrypt(&key, &iv, private_raw)?;
