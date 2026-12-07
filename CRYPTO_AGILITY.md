@@ -89,3 +89,17 @@ Repository branch protection, required status checks, force-push restrictions, r
 - The Rust port has an explicit Falcon interoperability exception: it can preserve/decrypt TypeScript-created Round-3 Falcon records, but cannot validate their public/private correspondence or derive/add Falcon keypairs. A successful Falcon decryption is not represented as pair-integrity validation.
 - The locked dependency graph requires Rust 1.89; CI tests this MSRV as well as current stable.
 - Mnemonic-backup import binds authenticated plaintext and public metadata to the mnemonic-derived X25519 identity and rejects contradictory PBKDF2/current-salt metadata. Existing account ciphertext framing and legacy empty-AAD behavior remain unchanged.
+
+
+## Rust opaque-key compatibility boundary
+
+The Rust port preserves bounded, canonically encoded records for unknown,
+reserved, and not-yet-implemented namespaces without interpreting their
+cryptographic contents. In particular, TypeScript-created Round-3 Falcon
+records remain opaque in Rust: they are not decrypted, exposed as usable key
+slots, or treated as having passed keypair correspondence validation. Any
+encrypted opaque record prevents Rust passphrase rotation/resealing, so a
+downgrade or cross-language round trip cannot silently destroy material that
+this implementation cannot validate and re-encrypt safely. The TypeScript
+implementation remains the compatible Falcon reader/writer until Rust gains
+the same validated key-format support.

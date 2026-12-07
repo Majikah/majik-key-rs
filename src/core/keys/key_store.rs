@@ -23,7 +23,7 @@ use crate::core::crypto::crypto_provider::{
 use crate::core::error::{MajikKeyError, MajikKeyResult};
 use crate::core::keys::key_id::KeyId;
 use crate::core::keys::key_impls::DerivedKeypair;
-use crate::core::keys::keypair_validator::validate_keypair;
+use crate::core::keys::keypair_validator::{validate_keypair, validate_public_key};
 use crate::core::keys::registry::{algorithm, known_key_ids};
 use crate::core::keys::types::{KeyDerivation, KeyEntryJson, KeyKind, KeyStatus};
 use crate::core::types::{MajikKeyJson, SecretBytes};
@@ -32,20 +32,18 @@ use crate::core::utils::{array_to_base64, base64_to_uint8array, now_iso8601};
 const MAX_KEY_MATERIAL_BYTES: usize = 64 * 1024;
 const MIN_GCM_BLOB_BYTES: usize = IV_LENGTH + 16;
 
-/// Validate key correspondence with the implementation available in this port.
-/// Round-3 Falcon is the deliberate exception: Rust can preserve and decrypt
-/// TypeScript-created Falcon records, but does not implement the compatible
-/// Falcon key format needed to prove their public/private relationship.
+/// Validate key correspondence for a namespace whose implementation is
+/// available in this port. Unsupported formats remain opaque and never reach
+/// this function.
 fn validate_pair(id: KeyId, public: &[u8], private: &[u8]) -> MajikKeyResult<()> {
-    if matches!(id, KeyId::Falcon512 | KeyId::Falcon1024) {
-        return Ok(());
-    }
     validate_keypair(Some(id.as_str()), public, private).map(|_| ())
 }
 
 fn decode_canonical_base64(value: &str, label: &str, max_bytes: usize) -> MajikKeyResult<Vec<u8>> {
     let max_chars = max_bytes.saturating_add(2) / 3 * 4;
-    if value.is_empty() || value.len() > max_chars {
+    // Match the JSON registry's encoded-field ceiling as well as the decoded
+    // byte ceiling; callers may also use this helper directly.
+    if value.is_empty() || value.len() > max_chars || value.len() > 64 * 1024 {
         return Err(MajikKeyError::msg(format!(
             "Invalid or oversized base64 data for {label}"
         )));
@@ -341,78 +339,49 @@ impl KeyStore {
 
     /// From the new `keys` JSON field. Unknown ids are preserved opaquely.
     pub fn from_entries(entries: &[KeyEntryJson]) -> MajikKeyResult<Self> {
+        if entries.len() > 64 {
+            return Err(MajikKeyError::msg(
+                "Invalid key registry: expected at most 64 entries",
+            ));
+        }
         let mut store = KeyStore::default();
         let mut seen = std::collections::HashSet::new();
         for e in entries {
-            if e.id.is_empty() || e.public_key.is_empty() {
-                return Err(MajikKeyError::msg("Invalid key entry in `keys`"));
+            if e.id.is_empty() || e.public_key.is_empty() || e.id.len() > 128 {
+                return Err(MajikKeyError::msg("Invalid key entry in keys"));
             }
             if !seen.insert(e.id.clone()) {
-                return Err(MajikKeyError::msg(format!(
-                    "Duplicate key entry \"{}\"",
-                    e.id
-                )));
+                return Err(MajikKeyError::msg(format!("Duplicate key entry {}", e.id)));
             }
             validate_entry_extensions(e)?;
-            let Some(id) = KeyId::parse(&e.id) else {
-                // Future namespaces are preserved, but only within strict JSON
-                // structure/text bounds. Their cryptographic semantics are opaque.
-                if e.id.len() > 128
-                    || e.public_key.len() > MAX_KEY_MATERIAL_BYTES * 2
-                    || e.encrypted_secret_key
-                        .as_ref()
-                        .is_some_and(|v| v.len() > MAX_KEY_MATERIAL_BYTES * 2)
-                    || e.derivation.scheme.len() > 128
-                    || e.derivation.version == 0
-                    || e.derivation.info.as_ref().is_some_and(|v| v.len() > 1024)
-                    || e.derivation.path.as_ref().is_some_and(|v| v.len() > 1024)
-                    || e.derivation.note.as_ref().is_some_and(|v| v.len() > 1024)
-                    || e.created_at.as_ref().is_some_and(|v| v.len() > 64)
-                {
-                    return Err(MajikKeyError::msg(
-                        "Opaque key entry contains invalid or oversized metadata",
-                    ));
-                }
-                store.opaque.push(e.clone());
-                continue;
-            };
-            let definition = algorithm(id);
-            let managed = definition.kind == KeyKind::Stored
-                && ((definition.implemented
-                    && matches!(definition.status, KeyStatus::Stable | KeyStatus::Experimental))
-                    // Preserve TS-created Falcon records in Rust even though this
-                    // crate cannot validate their Round-3 key format.
-                    || matches!(id, KeyId::Falcon512 | KeyId::Falcon1024));
-            if !managed {
-                // Reserved, unsupported and derived namespaces remain opaque.
-                // This is intentionally different from admitting them as usable slots.
-                store.opaque.push(e.clone());
-                continue;
+
+            // Validate common metadata, encodings, and ciphertext framing
+            // BEFORE deciding whether this version can interpret the namespace.
+            // Opaque preservation is not a bypass for malformed serialized data.
+            if e.derivation.scheme.is_empty()
+                || e.derivation.scheme.len() > 128
+                || e.derivation.version == 0
+                || e.derivation.info.as_ref().is_some_and(|v| v.len() > 1024)
+                || e.derivation.path.as_ref().is_some_and(|v| v.len() > 1024)
+                || e.derivation.note.as_ref().is_some_and(|v| v.len() > 1024)
+                || e.created_at.as_ref().is_some_and(|v| v.len() > 64)
+            {
+                return Err(MajikKeyError::msg(
+                    "Key entry contains invalid or oversized derivation/timestamp metadata",
+                ));
             }
-            if !e.extra.is_empty() {
-                return Err(MajikKeyError::msg(format!(
-                    "Known key entry \"{id}\" contains unrecognized extension fields"
-                )));
-            }
-            if !same_derivation(&e.derivation, &definition.derivation) {
-                return Err(MajikKeyError::msg(format!(
-                    "Unsupported derivation metadata for key \"{id}\""
-                )));
-            }
-            if e.created_at.as_ref().is_some_and(|v| v.len() > 64) {
-                return Err(MajikKeyError::msg(format!(
-                    "Invalid creation timestamp for key \"{id}\""
-                )));
-            }
-            let public_key =
-                decode_canonical_base64(&e.public_key, "public key", MAX_KEY_MATERIAL_BYTES)?;
+            let public_key = decode_canonical_base64(
+                &e.public_key,
+                "key entry public key",
+                MAX_KEY_MATERIAL_BYTES,
+            )?;
             let encrypted_secret_key = e
                 .encrypted_secret_key
                 .as_deref()
                 .map(|value| {
                     decode_canonical_base64(
                         value,
-                        "encrypted secret key",
+                        "key entry encrypted secret",
                         MAX_KEY_MATERIAL_BYTES + MIN_GCM_BLOB_BYTES,
                     )
                 })
@@ -422,9 +391,39 @@ impl KeyStore {
                 .is_some_and(|blob| blob.len() < MIN_GCM_BLOB_BYTES)
             {
                 return Err(MajikKeyError::msg(format!(
-                    "Invalid encrypted secret length for key \"{id}\""
+                    "Invalid encrypted secret length for key entry {}", e.id
                 )));
             }
+
+            let Some(id) = KeyId::parse(&e.id) else {
+                // Future namespaces are preserved verbatim only after bounded,
+                // canonical public/ciphertext decoding and extension validation.
+                store.opaque.push(e.clone());
+                continue;
+            };
+
+            let definition = algorithm(id);
+            let managed = definition.kind == KeyKind::Stored
+                && definition.implemented
+                && matches!(definition.status, KeyStatus::Stable | KeyStatus::Experimental);
+            if !managed {
+                // Reserved, unsupported, and not-yet-implemented namespaces
+                // remain opaque. In particular, Falcon is preserved but never
+                // decrypted or represented as pair-validated in this Rust port.
+                store.opaque.push(e.clone());
+                continue;
+            }
+            if !e.extra.is_empty() {
+                return Err(MajikKeyError::msg(format!(
+                    "Known key entry {} contains unrecognized extension fields", id
+                )));
+            }
+            if !same_derivation(&e.derivation, &definition.derivation) {
+                return Err(MajikKeyError::msg(format!(
+                    "Unsupported derivation metadata for key {}", id
+                )));
+            }
+            validate_public_key(id, &public_key)?;
             store.slots.insert(
                 id,
                 KeySlot {
@@ -446,24 +445,32 @@ impl KeyStore {
         for id in LEGACY_IDS {
             let (public, encrypted) = j.pair(id);
             let Some(public) = public else { continue };
+            let public_key =
+                decode_canonical_base64(public, "legacy public key", MAX_KEY_MATERIAL_BYTES)?;
+            validate_public_key(id, &public_key)?;
+            let encrypted_secret_key = encrypted
+                .map(|value| {
+                    decode_canonical_base64(
+                        value,
+                        "legacy encrypted secret key",
+                        MAX_KEY_MATERIAL_BYTES + MIN_GCM_BLOB_BYTES,
+                    )
+                })
+                .transpose()?;
+            if encrypted_secret_key
+                .as_ref()
+                .is_some_and(|blob| blob.len() < MIN_GCM_BLOB_BYTES)
+            {
+                return Err(MajikKeyError::msg(format!(
+                    "Invalid legacy encrypted secret length for key {}", id
+                )));
+            }
             store.slots.insert(
                 id,
                 KeySlot {
                     id,
-                    public_key: decode_canonical_base64(
-                        public,
-                        "legacy public key",
-                        MAX_KEY_MATERIAL_BYTES,
-                    )?,
-                    encrypted_secret_key: encrypted
-                        .map(|e| {
-                            decode_canonical_base64(
-                                e,
-                                "legacy encrypted secret key",
-                                MAX_KEY_MATERIAL_BYTES + MIN_GCM_BLOB_BYTES,
-                            )
-                        })
-                        .transpose()?,
+                    public_key,
+                    encrypted_secret_key,
                     secret_key: None,
                     derivation: algorithm(id).derivation.clone(),
                     created_at: None,
@@ -754,6 +761,7 @@ impl KeyStore {
                     slot.id
                 )));
             }
+            validate_public_key(slot.id, &slot.public_key)?;
             if slot.encrypted_secret_key.as_ref().is_none_or(|blob| {
                 blob.len() < MIN_GCM_BLOB_BYTES
                     || blob.len() > MAX_KEY_MATERIAL_BYTES + MIN_GCM_BLOB_BYTES
