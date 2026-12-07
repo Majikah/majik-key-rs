@@ -86,7 +86,7 @@ Repository branch protection, required status checks, force-push restrictions, r
 
 - The cryptographic core is compiled with unsafe Rust forbidden. Unsafe terminal-mode handling is isolated in the optional Unix CLI and is not used by key derivation, key validation, or vault storage.
 - Store internals are private and expose read-only borrows. Secret values crossing ownership boundaries use `Zeroizing` owned buffers; JavaScript private fields and typed-array defensive copies are not mechanically reproduced.
-- The Rust port has an explicit Falcon interoperability exception: it can preserve/decrypt TypeScript-created Round-3 Falcon records, but cannot validate their public/private correspondence or derive/add Falcon keypairs. A successful Falcon decryption is not represented as pair-integrity validation.
+- The Rust port preserves TypeScript-created Round-3 Falcon records as opaque data only. It does not decrypt or expose Falcon private keys, cannot validate their public/private correspondence, and blocks resealing when encrypted opaque records are present. TypeScript remains the compatible Falcon reader/writer until Rust gains matching validation.
 - The locked dependency graph requires Rust 1.89; CI tests this MSRV as well as current stable.
 - Mnemonic-backup import binds authenticated plaintext and public metadata to the mnemonic-derived X25519 identity and rejects contradictory PBKDF2/current-salt metadata. Existing account ciphertext framing and legacy empty-AAD behavior remain unchanged.
 

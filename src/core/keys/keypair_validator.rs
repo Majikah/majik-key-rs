@@ -189,10 +189,26 @@ pub(crate) fn validate_public_key(id: KeyId, public: &[u8]) -> MajikKeyResult<()
         KeyId::MlDsa44 => 1312,
         KeyId::MlDsa65 => 1952,
         KeyId::MlDsa87 => 2592,
-        KeyId::SlhDsaSha2_128s | KeyId::SlhDsaSha2_128f | KeyId::SlhDsaShake128s | KeyId::SlhDsaShake128f => 32,
-        KeyId::SlhDsaSha2_192s | KeyId::SlhDsaSha2_192f | KeyId::SlhDsaShake192s | KeyId::SlhDsaShake192f => 48,
-        KeyId::SlhDsaSha2_256s | KeyId::SlhDsaSha2_256f | KeyId::SlhDsaShake256s | KeyId::SlhDsaShake256f => 64,
-        KeyId::Falcon512 | KeyId::Falcon1024 | KeyId::Hqc128 | KeyId::Hqc192 | KeyId::Hqc256 | KeyId::FnDsa512 | KeyId::FnDsa1024 | KeyId::Lms => {
+        KeyId::SlhDsaSha2_128s
+        | KeyId::SlhDsaSha2_128f
+        | KeyId::SlhDsaShake128s
+        | KeyId::SlhDsaShake128f => 32,
+        KeyId::SlhDsaSha2_192s
+        | KeyId::SlhDsaSha2_192f
+        | KeyId::SlhDsaShake192s
+        | KeyId::SlhDsaShake192f => 48,
+        KeyId::SlhDsaSha2_256s
+        | KeyId::SlhDsaSha2_256f
+        | KeyId::SlhDsaShake256s
+        | KeyId::SlhDsaShake256f => 64,
+        KeyId::Falcon512
+        | KeyId::Falcon1024
+        | KeyId::Hqc128
+        | KeyId::Hqc192
+        | KeyId::Hqc256
+        | KeyId::FnDsa512
+        | KeyId::FnDsa1024
+        | KeyId::Lms => {
             return Err(MajikKeyError::msg(format!(
                 "Public-key validation is unavailable for namespace {id} in this Rust version"
             )));

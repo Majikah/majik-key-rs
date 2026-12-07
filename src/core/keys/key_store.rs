@@ -391,7 +391,8 @@ impl KeyStore {
                 .is_some_and(|blob| blob.len() < MIN_GCM_BLOB_BYTES)
             {
                 return Err(MajikKeyError::msg(format!(
-                    "Invalid encrypted secret length for key entry {}", e.id
+                    "Invalid encrypted secret length for key entry {}",
+                    e.id
                 )));
             }
 
@@ -405,7 +406,10 @@ impl KeyStore {
             let definition = algorithm(id);
             let managed = definition.kind == KeyKind::Stored
                 && definition.implemented
-                && matches!(definition.status, KeyStatus::Stable | KeyStatus::Experimental);
+                && matches!(
+                    definition.status,
+                    KeyStatus::Stable | KeyStatus::Experimental
+                );
             if !managed {
                 // Reserved, unsupported, and not-yet-implemented namespaces
                 // remain opaque. In particular, Falcon is preserved but never
@@ -415,12 +419,14 @@ impl KeyStore {
             }
             if !e.extra.is_empty() {
                 return Err(MajikKeyError::msg(format!(
-                    "Known key entry {} contains unrecognized extension fields", id
+                    "Known key entry {} contains unrecognized extension fields",
+                    id
                 )));
             }
             if !same_derivation(&e.derivation, &definition.derivation) {
                 return Err(MajikKeyError::msg(format!(
-                    "Unsupported derivation metadata for key {}", id
+                    "Unsupported derivation metadata for key {}",
+                    id
                 )));
             }
             validate_public_key(id, &public_key)?;
@@ -462,7 +468,8 @@ impl KeyStore {
                 .is_some_and(|blob| blob.len() < MIN_GCM_BLOB_BYTES)
             {
                 return Err(MajikKeyError::msg(format!(
-                    "Invalid legacy encrypted secret length for key {}", id
+                    "Invalid legacy encrypted secret length for key {}",
+                    id
                 )));
             }
             store.slots.insert(

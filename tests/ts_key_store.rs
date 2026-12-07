@@ -1,7 +1,7 @@
 //! Rust counterparts to TypeScript `key-store.test.ts`.
 
-use majik_key::*;
 use majik_key::core::utils::array_to_base64;
+use majik_key::*;
 use serde_json::json;
 use std::collections::BTreeMap;
 use zeroize::Zeroizing;
@@ -221,7 +221,6 @@ fn known_entry_derivation_metadata_and_base64_are_strict() {
     noncanonical[0].public_key.push(' ');
     assert!(KeyStore::from_entries(&noncanonical).is_err());
 }
-
 
 #[test]
 fn known_public_key_lengths_are_validated_at_every_admission_boundary() {
