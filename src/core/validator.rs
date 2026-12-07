@@ -235,7 +235,9 @@ impl MajikKeyValidator {
                 ));
             }
         }
-        Ok(serde_json::from_value(value.clone())?)
+        let parsed: MajikKeyJson = serde_json::from_value(value.clone())?;
+        Self::validate_json_boundary(&parsed)?;
+        Ok(parsed)
     }
 
     pub fn assert(condition: bool, message: &str) -> MajikKeyResult<()> {
