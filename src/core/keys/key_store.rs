@@ -23,10 +23,100 @@ use crate::core::crypto::crypto_provider::{
 use crate::core::error::{MajikKeyError, MajikKeyResult};
 use crate::core::keys::key_id::KeyId;
 use crate::core::keys::key_impls::DerivedKeypair;
+use crate::core::keys::keypair_validator::validate_keypair;
 use crate::core::keys::registry::{algorithm, known_key_ids};
-use crate::core::keys::types::{KeyDerivation, KeyEntryJson};
+use crate::core::keys::types::{KeyDerivation, KeyEntryJson, KeyKind, KeyStatus};
 use crate::core::types::{MajikKeyJson, SecretBytes};
 use crate::core::utils::{array_to_base64, base64_to_uint8array, now_iso8601};
+
+const MAX_KEY_MATERIAL_BYTES: usize = 64 * 1024;
+const MIN_GCM_BLOB_BYTES: usize = IV_LENGTH + 16;
+
+/// Validate key correspondence with the implementation available in this port.
+/// Round-3 Falcon is the deliberate exception: Rust can preserve and decrypt
+/// TypeScript-created Falcon records, but does not implement the compatible
+/// Falcon key format needed to prove their public/private relationship.
+fn validate_pair(id: KeyId, public: &[u8], private: &[u8]) -> MajikKeyResult<()> {
+    if matches!(id, KeyId::Falcon512 | KeyId::Falcon1024) {
+        return Ok(());
+    }
+    validate_keypair(Some(id.as_str()), public, private).map(|_| ())
+}
+
+fn decode_canonical_base64(value: &str, label: &str, max_bytes: usize) -> MajikKeyResult<Vec<u8>> {
+    let max_chars = max_bytes.saturating_add(2) / 3 * 4;
+    if value.is_empty() || value.len() > max_chars {
+        return Err(MajikKeyError::msg(format!("Invalid or oversized base64 data for {label}")));
+    }
+    let decoded = base64_to_uint8array(value)?;
+    if decoded.is_empty() || decoded.len() > max_bytes || array_to_base64(&decoded) != value {
+        return Err(MajikKeyError::msg(format!("Non-canonical or oversized base64 data for {label}")));
+    }
+    Ok(decoded)
+}
+
+fn same_derivation(actual: &KeyDerivation, expected: &KeyDerivation) -> bool {
+    actual.scheme == expected.scheme
+        && actual.version == expected.version
+        && actual.info == expected.info
+        && actual.path == expected.path
+        && actual.note == expected.note
+        && actual.extra.is_empty()
+}
+
+fn validate_json_extension(
+    value: &serde_json::Value,
+    depth: usize,
+    items: &mut usize,
+    text_bytes: &mut usize,
+) -> MajikKeyResult<()> {
+    *items += 1;
+    if *items > 4096 || depth > 16 {
+        return Err(MajikKeyError::msg("Opaque key metadata exceeds structural limits"));
+    }
+    match value {
+        serde_json::Value::String(value) => {
+            *text_bytes = text_bytes.saturating_add(value.len());
+            if value.len() > 64 * 1024 || *text_bytes > 256 * 1024 {
+                return Err(MajikKeyError::msg("Opaque key metadata exceeds text limits"));
+            }
+        }
+        serde_json::Value::Array(values) => {
+            if values.len() > 1024 {
+                return Err(MajikKeyError::msg("Opaque key metadata array exceeds its item limit"));
+            }
+            for value in values {
+                validate_json_extension(value, depth + 1, items, text_bytes)?;
+            }
+        }
+        serde_json::Value::Object(values) => {
+            if values.len() > 32 {
+                return Err(MajikKeyError::msg("Opaque key metadata object exceeds its field limit"));
+            }
+            for (key, value) in values {
+                if key.is_empty() || key.len() > 256 {
+                    return Err(MajikKeyError::msg("Opaque key metadata contains an invalid property name"));
+                }
+                *text_bytes = text_bytes.saturating_add(key.len());
+                validate_json_extension(value, depth + 1, items, text_bytes)?;
+            }
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
+fn validate_entry_extensions(entry: &KeyEntryJson) -> MajikKeyResult<()> {
+    if entry.extra.len() > 32 || entry.derivation.extra.len() > 32 {
+        return Err(MajikKeyError::msg("Key entry contains too many extension fields"));
+    }
+    let mut items = 0;
+    let mut text_bytes = 0;
+    for value in entry.extra.values().chain(entry.derivation.extra.values()) {
+        validate_json_extension(value, 0, &mut items, &mut text_bytes)?;
+    }
+    Ok(())
+}
 
 pub struct KeySlot {
     pub id: KeyId,
@@ -178,13 +268,14 @@ impl KeyStore {
     pub fn seal(aes_key: &[u8; 32], plaintext: &[u8]) -> MajikKeyResult<Vec<u8>> {
         let iv = generate_random_bytes(IV_LENGTH);
         let ct = aes_gcm_encrypt(aes_key, &iv, plaintext)?;
-        let mut out = iv;
+        let mut out = Vec::with_capacity(IV_LENGTH + ct.len());
+        out.extend_from_slice(&iv);
         out.extend_from_slice(&ct);
         Ok(out)
     }
 
     pub fn open(aes_key: &[u8; 32], blob: &[u8], label: &str) -> MajikKeyResult<SecretBytes> {
-        if blob.len() <= IV_LENGTH {
+        if blob.len() < MIN_GCM_BLOB_BYTES || blob.len() > MAX_KEY_MATERIAL_BYTES + MIN_GCM_BLOB_BYTES {
             return Err(MajikKeyError::DecryptionFailed(label.to_string()));
         }
         let (iv, ct) = blob.split_at(IV_LENGTH);
@@ -201,6 +292,14 @@ impl KeyStore {
     ) -> MajikKeyResult<Self> {
         let mut store = KeyStore::default();
         for (&id, kp) in derived {
+            let definition = algorithm(id);
+            if definition.kind != KeyKind::Stored
+                || !definition.implemented
+                || matches!(definition.status, KeyStatus::Reserved | KeyStatus::Unsupported)
+            {
+                return Err(MajikKeyError::msg(format!("Key namespace \"{id}\" cannot be stored by this Rust version")));
+            }
+            validate_pair(id, &kp.public_key, &kp.secret_key)?;
             store.slots.insert(
                 id,
                 KeySlot {
@@ -231,20 +330,45 @@ impl KeyStore {
                     e.id
                 )));
             }
+            validate_entry_extensions(e)?;
             let Some(id) = KeyId::parse(&e.id) else {
-                store.opaque.push(e.clone()); // from a newer version: keep, don't interpret
+                // Future namespaces are preserved, but only within strict JSON
+                // structure/text bounds. Their cryptographic semantics are opaque.
+                if e.id.len() > 128
+                    || e.public_key.len() > MAX_KEY_MATERIAL_BYTES * 2
+                    || e.encrypted_secret_key.as_ref().is_some_and(|v| v.len() > MAX_KEY_MATERIAL_BYTES * 2)
+                    || e.derivation.scheme.len() > 128
+                    || e.derivation.version == 0
+                    || e.derivation.info.as_ref().is_some_and(|v| v.len() > 1024)
+                    || e.derivation.path.as_ref().is_some_and(|v| v.len() > 1024)
+                    || e.derivation.note.as_ref().is_some_and(|v| v.len() > 1024)
+                    || e.created_at.as_ref().is_some_and(|v| v.len() > 64)
+                {
+                    return Err(MajikKeyError::msg("Opaque key entry contains invalid or oversized metadata"));
+                }
+                store.opaque.push(e.clone());
                 continue;
             };
+            let definition = algorithm(id);
+            if !same_derivation(&e.derivation, &definition.derivation) {
+                return Err(MajikKeyError::msg(format!("Unsupported derivation metadata for key \"{id}\"")));
+            }
+            if e.created_at.as_ref().is_some_and(|v| v.len() > 64) {
+                return Err(MajikKeyError::msg(format!("Invalid creation timestamp for key \"{id}\"")));
+            }
+            let public_key = decode_canonical_base64(&e.public_key, "public key", MAX_KEY_MATERIAL_BYTES)?;
+            let encrypted_secret_key = e.encrypted_secret_key.as_deref().map(|value| {
+                decode_canonical_base64(value, "encrypted secret key", MAX_KEY_MATERIAL_BYTES + MIN_GCM_BLOB_BYTES)
+            }).transpose()?;
+            if encrypted_secret_key.as_ref().is_some_and(|blob| blob.len() < MIN_GCM_BLOB_BYTES) {
+                return Err(MajikKeyError::msg(format!("Invalid encrypted secret length for key \"{id}\"")));
+            }
             store.slots.insert(
                 id,
                 KeySlot {
                     id,
-                    public_key: base64_to_uint8array(&e.public_key)?,
-                    encrypted_secret_key: e
-                        .encrypted_secret_key
-                        .as_deref()
-                        .map(base64_to_uint8array)
-                        .transpose()?,
+                    public_key,
+                    encrypted_secret_key,
                     secret_key: None,
                     derivation: e.derivation.clone(),
                     created_at: e.created_at.clone(),
@@ -264,8 +388,8 @@ impl KeyStore {
                 id,
                 KeySlot {
                     id,
-                    public_key: base64_to_uint8array(public)?,
-                    encrypted_secret_key: encrypted.map(|e| base64_to_uint8array(e)).transpose()?,
+                    public_key: decode_canonical_base64(public, "legacy public key", MAX_KEY_MATERIAL_BYTES)?,
+                    encrypted_secret_key: encrypted.map(|e| decode_canonical_base64(e, "legacy encrypted secret key", MAX_KEY_MATERIAL_BYTES + MIN_GCM_BLOB_BYTES)).transpose()?,
                     secret_key: None,
                     derivation: algorithm(id).derivation.clone(),
                     created_at: None,
@@ -341,15 +465,29 @@ impl KeyStore {
     /// Install raw secrets onto existing slots and mark the store unlocked
     /// (`from_dangerous_json`). Every id must already have a slot.
     pub fn attach_secrets(&mut self, secrets: BTreeMap<KeyId, SecretBytes>) -> MajikKeyResult<()> {
-        for id in secrets.keys() {
-            if !self.slots.contains_key(id) {
-                return Err(MajikKeyError::msg(format!(
-                    "Secret supplied for unknown key \"{id}\""
-                )));
-            }
-        }
+        let mut staged: BTreeMap<KeyId, SecretBytes> = BTreeMap::new();
         for (id, secret) in secrets {
-            self.slots.get_mut(&id).expect("checked above").secret_key = Some(secret);
+            let slot = self.slots.get(&id).ok_or_else(|| {
+                MajikKeyError::msg(format!("Secret supplied for unknown key \"{id}\""))
+            })?;
+            validate_pair(id, &slot.public_key, &secret)?;
+            staged.insert(id, secret);
+        }
+        let expected: Vec<KeyId> = self.slots.values()
+            .filter(|slot| slot.encrypted_secret_key.is_some())
+            .map(|slot| slot.id)
+            .collect();
+        if expected.iter().any(|id| !staged.contains_key(id)) {
+            return Err(MajikKeyError::msg(
+                "Secret import must provide every encrypted key in the registry",
+            ));
+        }
+        if !self.slots.contains_key(&KeyId::X25519) || !staged.contains_key(&KeyId::X25519) {
+            return Err(MajikKeyError::msg("Secret import must include the X25519 identity key"));
+        }
+
+        for (id, secret) in staged {
+            self.slots.get_mut(&id).expect("validated slot").secret_key = Some(secret);
         }
         self.unlocked = true;
         Ok(())
@@ -378,6 +516,11 @@ impl KeyStore {
     /// Decrypt every secret into temporaries; commit only if ALL succeed.
     /// (A failure drops — and thereby zeroizes — everything staged so far.)
     pub fn unlock(&mut self, keys: &VaultKeys<'_>) -> MajikKeyResult<()> {
+        let x25519 = self.slots.get(&KeyId::X25519)
+            .ok_or_else(|| MajikKeyError::msg("Account has no X25519 identity key"))?;
+        if x25519.encrypted_secret_key.is_none() {
+            return Err(MajikKeyError::msg("Account has no encrypted X25519 secret key"));
+        }
         let mut staged: Vec<(KeyId, SecretBytes)> = Vec::new();
         for slot in self.slots.values() {
             let Some(blob) = &slot.encrypted_secret_key else {
@@ -388,7 +531,16 @@ impl KeyStore {
                 blob,
                 &format!("{} secret key", slot.id),
             )?;
+            if let Err(error) = validate_pair(slot.id, &slot.public_key, &plain) {
+                return Err(MajikKeyError::with_cause(
+                    format!("Decrypted secret for \"{}\" does not match its stored public key", slot.id),
+                    error,
+                ));
+            }
             staged.push((slot.id, plain));
+        }
+        if !staged.iter().any(|(id, _)| *id == KeyId::X25519) {
+            return Err(MajikKeyError::msg("Account has no decryptable X25519 identity key"));
         }
         for (id, secret) in staged {
             self.slots.get_mut(&id).expect("slot exists").secret_key = Some(secret);
@@ -417,6 +569,9 @@ impl KeyStore {
                 "This account holds keys from a newer library version. Upgrade the library before changing the passphrase.",
             ));
         }
+        if self.slots.get(&KeyId::X25519).and_then(|s| s.encrypted_secret_key.as_ref()).is_none() {
+            return Err(MajikKeyError::msg("Account has no encrypted X25519 secret key"));
+        }
         let mut out = BTreeMap::new();
         for slot in self.slots.values() {
             let Some(blob) = &slot.encrypted_secret_key else {
@@ -427,17 +582,38 @@ impl KeyStore {
                 blob,
                 &format!("{} secret key", slot.id),
             )?;
+            validate_pair(slot.id, &slot.public_key, &plain)?;
             out.insert(slot.id, Self::seal(new_key, &plain)?);
         }
         Ok(out)
     }
 
-    pub fn commit_reseal(&mut self, blobs: BTreeMap<KeyId, Vec<u8>>) {
-        for (id, blob) in blobs {
-            if let Some(s) = self.slots.get_mut(&id) {
-                s.encrypted_secret_key = Some(blob);
+    pub fn commit_reseal(&mut self, blobs: BTreeMap<KeyId, Vec<u8>>) -> MajikKeyResult<()> {
+        let expected: std::collections::BTreeSet<KeyId> = self.slots.values()
+            .filter(|slot| slot.encrypted_secret_key.is_some())
+            .map(|slot| slot.id)
+            .collect();
+        let supplied: std::collections::BTreeSet<KeyId> = blobs.keys().copied().collect();
+        if expected.is_empty() || supplied != expected {
+            return Err(MajikKeyError::msg(
+                "Reseal commit must contain every encrypted key exactly once",
+            ));
+        }
+        if !expected.contains(&KeyId::X25519) {
+            return Err(MajikKeyError::msg("Reseal commit is missing encrypted X25519 identity key"));
+        }
+        for (id, blob) in &blobs {
+            if blob.len() < MIN_GCM_BLOB_BYTES
+                || blob.len() > MAX_KEY_MATERIAL_BYTES + MIN_GCM_BLOB_BYTES
+            {
+                return Err(MajikKeyError::msg(format!("Invalid resealed ciphertext for key \"{id}\"")));
             }
         }
+
+        for (id, blob) in blobs {
+            self.slots.get_mut(&id).expect("validated reseal slot").encrypted_secret_key = Some(blob);
+        }
+        Ok(())
     }
 
     /// Add one sealed key slot after validating uniqueness.
@@ -455,6 +631,31 @@ impl KeyStore {
                     "\"{}\" already exists on this account",
                     slot.id
                 )));
+            }
+            let definition = algorithm(slot.id);
+            if definition.kind != KeyKind::Stored
+                || !definition.implemented
+                || matches!(definition.status, KeyStatus::Reserved | KeyStatus::Unsupported)
+            {
+                return Err(MajikKeyError::msg(format!("Key namespace \"{}\" cannot be stored by this Rust version", slot.id)));
+            }
+            if slot.public_key.is_empty() || slot.public_key.len() > MAX_KEY_MATERIAL_BYTES {
+                return Err(MajikKeyError::msg(format!("Invalid public key length for \"{}\"", slot.id)));
+            }
+            if slot.encrypted_secret_key.as_ref().is_none_or(|blob| {
+                blob.len() < MIN_GCM_BLOB_BYTES
+                    || blob.len() > MAX_KEY_MATERIAL_BYTES + MIN_GCM_BLOB_BYTES
+            }) {
+                return Err(MajikKeyError::msg(format!("Invalid encrypted secret for \"{}\"", slot.id)));
+            }
+            if !same_derivation(&slot.derivation, &definition.derivation) {
+                return Err(MajikKeyError::msg(format!("Unsupported derivation metadata for key \"{}\"", slot.id)));
+            }
+            if slot.created_at.as_ref().is_some_and(|v| v.len() > 64) {
+                return Err(MajikKeyError::msg(format!("Invalid creation timestamp for key \"{}\"", slot.id)));
+            }
+            if let Some(secret) = &slot.secret_key {
+                validate_pair(slot.id, &slot.public_key, secret)?;
             }
         }
         for slot in slots {
