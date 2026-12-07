@@ -29,14 +29,14 @@ We ask that you give us a reasonable opportunity to investigate and address a re
 
 ## Supported Versions
 
-Majik Key is under active development. Until a formal LTS/support policy is published, please assume that **only the latest published version on npm** receives security fixes, and update accordingly. If you're running an older version and are unsure whether a known issue affects you, ask via the contact above.
+Majik Key is under active development. Until a formal LTS/support policy is published, please assume that **only the latest published stable release** receives security fixes. This applies to both the Rust crate on crates.io and the TypeScript package on npm; update accordingly. If you're running an older version and are unsure whether a known issue affects you, ask via the contact above.
 
 ---
 
 ## Scope
 
 **In scope:**
-- The `@majikah/majik-key` package itself: key derivation, encryption/decryption logic, KDF implementation, serialization formats, and the public API surface.
+- The Majik Key implementations: the Rust crate and the TypeScript package, including key derivation, encryption/decryption logic, KDF dispatch, serialization formats, and public API surfaces.
 - Misuse-resistant design issues — e.g. an API that makes it easy to accidentally leak key material.
 
 **Out of scope (but still worth reporting responsibly if found):**
@@ -64,7 +64,7 @@ For full detail, see the [README](./README.md). Short version, for anyone triagi
 
 We'd rather you read this here than discover it the hard way:
 
-- **JavaScript cannot guarantee memory is wiped.** `lock()` drops references to decrypted key material so it becomes eligible for garbage collection, but this library cannot force immediate, guaranteed erasure of that memory (no `mlock`-equivalent, no guaranteed zeroing). Treat `lock()` as "best-effort minimization of exposure window," not as a hard security boundary against, e.g., a memory-dumping attacker who is already running arbitrary code in the same process.
+- **Memory zeroization is best-effort in both implementations.** The Rust port uses `Zeroizing` for owned secret buffers and wipes them on drop/lock, but Rust cannot guarantee erasure of compiler-generated copies, registers, allocator remnants, upstream-library temporaries, swap, or snapshots. The TypeScript implementation has the additional limitations of garbage-collected memory and WebCrypto-managed copies. Treat `lock()` as exposure-window minimization, not as a hard boundary against an attacker who can already read process memory. Neither implementation currently promises OS-level page locking (`mlock`) or forensic erasure.
 - **`toMnemonicJSON()` is a plaintext export, not a safe-storage format.** Unlike `toJSON()`/`toString()` (which never contain raw key material), `toMnemonicJSON()` embeds the raw mnemonic words — and, if supplied, the passphrase — in plaintext. It exists as a transport convenience, not an at-rest format. Storing its output unencrypted is equivalent to storing the mnemonic itself unencrypted.
 - **`toDangerousJSON()` / `fromDangerousJSON()` skip encryption entirely by design.** No KDF, no AES-GCM — instant reconstruction of a fully unlocked key from raw bytes. This exists for one narrow, intentional use case: injecting a pre-unlocked signing key into a trusted server process from a secrets manager at boot. It is not intended for anything that touches a client, a database, a log, or the network. Misuse of this API is a design trade-off we've made deliberately, not a bug — but we're glad to hear feedback on it.
 - **Web3 (Bitcoin/Solana) support is explicitly experimental.** The `web3` namespace, its Bitcoin/Solana derivation paths, and related methods are marked `@experimental` throughout the codebase and may change without a major version bump. Bitcoin key derivation happens by default on every new account (BIP-32/84, domain-separated path); Solana key material is derived on demand from the Ed25519 signing key. If you're relying on either for production custody of real funds, review the derivation paths and threat model carefully — this code has had less scrutiny than the core identity/signing/encryption paths.
@@ -83,3 +83,11 @@ Thank you for helping keep Majik Key and the Majikah ecosystem safe.
 ---
 
 **Contact:** [business@majikah.solutions](mailto:business@majikah.solutions)
+
+## Cross-language compatibility and cryptographic validation
+
+The Rust crate and TypeScript package implement the same account identity, algorithm registry, derivation recipes, KDF version identifiers, and serialized key formats. Changes to any of those are compatibility-sensitive and must be accompanied by shared known-answer vectors and cross-language import/export tests.
+
+For supported algorithms, the Rust account unlock path validates decrypted private material against the registered public key before committing the unlocked state. Unsupported or future algorithm records are preserved as opaque data and must not be interpreted as supported key material.
+
+The existing AES-GCM account envelope is retained for backward compatibility. It does not yet authenticate account/key metadata as AAD. A future AAD-enabled envelope must use a new explicit format version, preserve legacy readers, and be implemented in both languages with shared test vectors; do not silently change the AAD expectations of existing ciphertext.
