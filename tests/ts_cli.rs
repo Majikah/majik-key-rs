@@ -615,16 +615,10 @@ fn mjkkey_account_export_validate_restore_and_edit_preserve_the_native_format() 
     let restored: Value = serde_json::from_str(&out(&o)).unwrap();
     assert_eq!(restored["format"], "json");
     assert_eq!(restored["locked"], true);
-    assert_eq!(
-        restored["fingerprint"],
-        read_json(&key)["fingerprint"]
-    );
+    assert_eq!(restored["fingerprint"], read_json(&key)["fingerprint"]);
 
     let restored_native = sb.str("restored-again.mjkkey");
-    let o = run(
-        &["import", &native, "-o", &restored_native],
-        &[],
-    );
+    let o = run(&["import", &native, "-o", &restored_native], &[]);
     assert_eq!(code(&o), 0, "{}", err(&o));
     assert!(fs::read(&restored_native).unwrap().starts_with(b"MJKKEY"));
 
@@ -659,7 +653,7 @@ fn standalone_keypair_cli_exports_all_formats_validates_and_imports() {
             "--mnemonic-out",
             &phrase,
         ],
-        &[( "MAJIK_KEY_PASSPHRASE", PASS )],
+        &[("MAJIK_KEY_PASSPHRASE", PASS)],
     );
     assert_eq!(code(&o), 0, "{}", err(&o));
 
@@ -675,10 +669,7 @@ fn standalone_keypair_cli_exports_all_formats_validates_and_imports() {
     );
     assert_eq!(code(&o), 0, "{}", err(&o));
 
-    let risk = [
-        "--i-understand-the-risk",
-        "--yes",
-    ];
+    let risk = ["--i-understand-the-risk", "--yes"];
     let json_pair = sb.str("standalone-byte-array.json");
     let o = run(
         &[
@@ -693,7 +684,7 @@ fn standalone_keypair_cli_exports_all_formats_validates_and_imports() {
             "-o",
             &json_pair,
         ],
-        &[( "MAJIK_KEY_PASSPHRASE", PASS )],
+        &[("MAJIK_KEY_PASSPHRASE", PASS)],
     );
     assert_eq!(code(&o), 0, "{}", err(&o));
     let o = run(&["keypair", "validate", &json_pair, "--json"], &[]);
@@ -717,7 +708,7 @@ fn standalone_keypair_cli_exports_all_formats_validates_and_imports() {
             "-o",
             &base64_pair,
         ],
-        &[( "MAJIK_KEY_PASSPHRASE", PASS )],
+        &[("MAJIK_KEY_PASSPHRASE", PASS)],
     );
     assert_eq!(code(&o), 0, "{}", err(&o));
     let exported_base64 = read_json(&sb.path("standalone-base64.json"));
@@ -739,7 +730,7 @@ fn standalone_keypair_cli_exports_all_formats_validates_and_imports() {
             "-o",
             &cbor_pair,
         ],
-        &[( "MAJIK_KEY_PASSPHRASE", PASS )],
+        &[("MAJIK_KEY_PASSPHRASE", PASS)],
     );
     assert_eq!(code(&o), 0, "{}", err(&o));
     let o = run(&["keypair", "validate", &cbor_pair, "--json"], &[]);
@@ -775,7 +766,7 @@ fn standalone_keypair_cli_exports_all_formats_validates_and_imports() {
             "-o",
             &blocked,
         ],
-        &[( "MAJIK_KEY_PASSPHRASE", PASS )],
+        &[("MAJIK_KEY_PASSPHRASE", PASS)],
     );
     assert_eq!(code(&o), 2);
     assert!(!sb.path("blocked.cbor").exists());
