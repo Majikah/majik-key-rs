@@ -9,6 +9,7 @@ use std::io::{Cursor, Read, Write};
 
 use serde_json::Value;
 use zip::{write::SimpleFileOptions, CompressionMethod, ZipArchive, ZipWriter};
+use zeroize::Zeroizing;
 
 use crate::core::backup::error::{BackupResult, MajikKeyBackupError as E};
 use crate::core::backup::types::{
@@ -23,6 +24,12 @@ use crate::core::utils::{base64_to_utf8, format_iso8601, utf8_to_base64};
 const BACKUP_JSON_FILENAME: &str = "backup.json";
 const BACKUP_PNG_FILENAME: &str = "backup.png";
 const README_FILENAME: &str = "IMPORTANT README.txt";
+const MAX_BACKUP_JSON_BYTES: usize = 128 * 1024;
+const MAX_BACKUP_ARCHIVE_BYTES: usize = 32 * 1024 * 1024;
+const MAX_BACKUP_ARCHIVE_ENTRIES: usize = 32;
+const MAX_BACKUP_ENTRY_BYTES: u64 = 8 * 1024 * 1024;
+const MAX_BACKUP_TOTAL_UNCOMPRESSED_BYTES: u64 = 32 * 1024 * 1024;
+const MAX_BACKUP_COMPRESSION_RATIO: u64 = 200;
 
 #[derive(Debug, Clone)]
 pub struct MajikKeyBackup {
@@ -57,6 +64,11 @@ impl MajikKeyBackup {
     }
 
     pub fn from_json_str(input: &str) -> BackupResult<Self> {
+        if input.is_empty() || input.len() > MAX_BACKUP_JSON_BYTES {
+            return Err(E::InvalidBackupJson(
+                "backup JSON must be non-empty and no larger than 128 KiB".into(),
+            ));
+        }
         let v: Value =
             serde_json::from_str(input).map_err(|e| E::InvalidBackupJson(e.to_string()))?;
         Self::from_json(&v)
@@ -64,12 +76,20 @@ impl MajikKeyBackup {
 
     /// Decodes a MajikByte PNG backup and validates the embedded payload.
     pub fn from_png(png: &[u8], codec: &dyn PngCodec) -> BackupResult<Self> {
+        if png.is_empty() || png.len() > MAX_BACKUP_ARCHIVE_BYTES {
+            return Err(E::InvalidBackupPng(
+                "backup PNG must be non-empty and no larger than 32 MiB".into(),
+            ));
+        }
         if !codec.is_valid_png(png) {
             return Err(E::InvalidBackupPng("not a recognized MajikByte PNG".into()));
         }
         let decoded: Value = codec
             .decode(png)
             .and_then(|b64| {
+                if b64.len() > MAX_BACKUP_JSON_BYTES.div_ceil(3) * 4 {
+                    return Err("embedded backup payload exceeds the 128 KiB JSON limit".into());
+                }
                 let text = base64_to_utf8(&b64).map_err(|e| E::InvalidBackupPng(e.to_string()))?;
                 serde_json::from_str(&text).map_err(|e| E::InvalidBackupPng(e.to_string()))
             })
@@ -87,24 +107,66 @@ impl MajikKeyBackup {
     /// [`E::BackupIntegrityMismatch`], not silently resolved. `codec` is only
     /// needed to read PNG entries; without one they are skipped (JSON still works).
     pub fn from_zip(bytes: &[u8], codec: Option<&dyn PngCodec>) -> BackupResult<Self> {
+        if bytes.is_empty() || bytes.len() > MAX_BACKUP_ARCHIVE_BYTES {
+            return Err(E::InvalidBackupZip(
+                "backup archive must be non-empty and no larger than 32 MiB".into(),
+            ));
+        }
         let mut archive = ZipArchive::new(Cursor::new(bytes))
             .map_err(|e| E::InvalidBackupZip(format!("could not open archive ({e})")))?;
+        if archive.len() > MAX_BACKUP_ARCHIVE_ENTRIES {
+            return Err(E::InvalidBackupZip(format!(
+                "archive contains more than {MAX_BACKUP_ARCHIVE_ENTRIES} entries"
+            )));
+        }
 
         let mut png_result: Option<MajikKeyBackup> = None;
         let mut png_error: Option<String> = None;
         let mut json_result: Option<MajikKeyBackup> = None;
+        let mut total_uncompressed = 0u64;
 
         for i in 0..archive.len() {
-            let mut entry = match archive.by_index(i) {
-                Ok(e) => e,
-                Err(_) => continue,
-            };
+            let mut entry = archive
+                .by_index(i)
+                .map_err(|e| E::InvalidBackupZip(format!("could not read archive entry ({e})")))?;
             if entry.is_dir() {
                 continue;
             }
-            let mut data = Vec::new();
-            if entry.read_to_end(&mut data).is_err() {
-                continue;
+
+            let declared_size = entry.size();
+            let compressed_size = entry.compressed_size();
+            if declared_size > MAX_BACKUP_ENTRY_BYTES {
+                return Err(E::InvalidBackupZip(format!(
+                    "archive entry exceeds the {} MiB decompressed limit",
+                    MAX_BACKUP_ENTRY_BYTES / 1024 / 1024
+                )));
+            }
+            total_uncompressed = total_uncompressed.checked_add(declared_size)
+                .ok_or_else(|| E::InvalidBackupZip("archive decompressed size overflow".into()))?;
+            if total_uncompressed > MAX_BACKUP_TOTAL_UNCOMPRESSED_BYTES {
+                return Err(E::InvalidBackupZip("archive exceeds the total decompressed size limit".into()));
+            }
+            if (compressed_size == 0 && declared_size > 0)
+                || (compressed_size > 0 && declared_size / compressed_size.max(1) > MAX_BACKUP_COMPRESSION_RATIO)
+            {
+                return Err(E::InvalidBackupZip("archive entry exceeds the allowed compression ratio".into()));
+            }
+
+            // The declared ZIP size is not trusted: enforce the same cap while
+            // streaming and keep decoded mnemonic JSON in zeroizing storage.
+            let mut data = Zeroizing::new(Vec::with_capacity(declared_size as usize));
+            let mut chunk = [0u8; 8192];
+            loop {
+                let count = entry.read(&mut chunk)
+                    .map_err(|e| E::InvalidBackupZip(format!("could not decompress archive entry ({e})")))?;
+                if count == 0 { break; }
+                if data.len().saturating_add(count) > MAX_BACKUP_ENTRY_BYTES as usize {
+                    return Err(E::InvalidBackupZip("archive entry exceeded its decompressed size limit".into()));
+                }
+                data.extend_from_slice(&chunk[..count]);
+            }
+            if data.len() as u64 != declared_size {
+                return Err(E::InvalidBackupZip("archive entry size did not match its central-directory metadata".into()));
             }
 
             if png_result.is_none() && looks_like_png(&data) {
