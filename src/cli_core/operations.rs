@@ -187,7 +187,7 @@ fn save_back(
     };
 
     // Editing a file in place is the whole point of the command — no --overwrite needed.
-    let overwrite = write.overwrite || target == path;
+    let overwrite = write.overwrite || target.as_path() == path;
 
     if target
         .extension()
