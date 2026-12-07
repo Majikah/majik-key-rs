@@ -732,13 +732,7 @@ fn standalone_keypair_cli_exports_all_formats_validates_and_imports() {
     // Import fails closed without the destination recovery phrase, even
     // when the destination passphrase is supplied.
     let missing_phrase = run(
-        &[
-            "keypair",
-            "import",
-            &destination,
-            &cbor_pair,
-            "--json",
-        ],
+        &["keypair", "import", &destination, &cbor_pair, "--json"],
         &[("MAJIK_KEY_PASSPHRASE", "destination passphrase 123")],
     );
     assert_eq!(code(&missing_phrase), 1);
