@@ -211,7 +211,10 @@ fn from_non_interactive_source(source: PassphraseSource) -> CliOutcome<Option<Ze
         return Ok(Some(line));
     }
     let value = env_value(source.env_var);
-    if value.as_ref().is_some_and(|secret| secret.len() > MAX_SECRET_INPUT_BYTES) {
+    if value
+        .as_ref()
+        .is_some_and(|secret| secret.len() > MAX_SECRET_INPUT_BYTES)
+    {
         return Err(CliError::new(format!(
             "Secret input exceeds the {MAX_SECRET_INPUT_BYTES}-byte limit."
         )));
