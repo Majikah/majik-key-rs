@@ -30,11 +30,13 @@ impl BackupSaltVersion {
 /// created backups readable by them.
 pub const BACKUP_SALT_WRITE_VERSION: u8 = BackupSaltVersion::CURRENT;
 
-pub fn backup_salt_for(v: Option<u8>) -> &'static str {
-    if v == Some(BackupSaltVersion::CURRENT) {
-        MAJIK_MNEMONIC_SALT
-    } else {
-        LEGACY_MAJIK_MNEMONIC_SALT
+/// Resolve an explicitly versioned backup salt. Only an omitted field is legacy;
+/// unknown explicit versions must never be reinterpreted as an older format.
+pub fn backup_salt_for(v: Option<u8>) -> Result<&'static str, &'static str> {
+    match v.unwrap_or(BackupSaltVersion::LEGACY) {
+        BackupSaltVersion::LEGACY => Ok(LEGACY_MAJIK_MNEMONIC_SALT),
+        BackupSaltVersion::CURRENT => Ok(MAJIK_MNEMONIC_SALT),
+        _ => Err("Unsupported backup salt version"),
     }
 }
 
@@ -46,7 +48,7 @@ pub const MAJIK_SIGNATURE_SEED: &str = "MajikSignatureSeedDSA";
 /// KDF version identifiers, stored alongside every encrypted blob so the
 /// correct derivation function is always used on decryption.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(from = "u8", into = "u8")]
+#[serde(try_from = "u8", into = "u8")]
 #[repr(u8)]
 pub enum KdfVersion {
     /// legacy — read-only support for existing accounts
@@ -55,20 +57,15 @@ pub enum KdfVersion {
     Argon2id = 2,
 }
 
-impl KdfVersion {
-    /// Mirrors the TS truthiness check: anything that isn't `2` is the legacy KDF.
-    pub fn from_u8(v: u8) -> Self {
-        if v == 2 {
-            KdfVersion::Argon2id
-        } else {
-            KdfVersion::Pbkdf2
-        }
-    }
-}
+impl TryFrom<u8> for KdfVersion {
+    type Error = &'static str;
 
-impl From<u8> for KdfVersion {
-    fn from(v: u8) -> Self {
-        Self::from_u8(v)
+    fn try_from(v: u8) -> Result<Self, Self::Error> {
+        match v {
+            1 => Ok(KdfVersion::Pbkdf2),
+            2 => Ok(KdfVersion::Argon2id),
+            _ => Err("Unsupported KDF version"),
+        }
     }
 }
 
