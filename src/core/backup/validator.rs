@@ -40,7 +40,7 @@ pub fn validate_mnemonic_json_shape(input: &Value) -> BackupResult<MnemonicJson>
     if !seed.iter().all(|word| {
         word.as_str().is_some_and(|value| {
             !value.trim().is_empty()
-                && value.chars().count() <= MAX_BACKUP_WORD_CHARS
+                && value.encode_utf16().count() <= MAX_BACKUP_WORD_CHARS
                 && !value.chars().any(char::is_whitespace)
         })
     }) {
@@ -52,14 +52,14 @@ pub fn validate_mnemonic_json_shape(input: &Value) -> BackupResult<MnemonicJson>
         !value.is_null()
             && value
                 .as_str()
-                .is_none_or(|phrase| phrase.chars().count() > MAX_BACKUP_PHRASE_CHARS)
+                .is_none_or(|phrase| phrase.encode_utf16().count() > MAX_BACKUP_PHRASE_CHARS)
     }) {
         return Err(invalid("`phrase` must be a bounded string when present"));
     }
     if obj.get("language").is_some_and(|value| {
         !value.is_null()
             && value.as_str().is_none_or(|language| {
-                language.is_empty() || language.chars().count() > MAX_BACKUP_LANGUAGE_CHARS
+                language.is_empty() || language.encode_utf16().count() > MAX_BACKUP_LANGUAGE_CHARS
             })
     }) {
         return Err(invalid("`language` must be a bounded string when present"));
