@@ -8,8 +8,8 @@
 use std::io::{Cursor, Read, Write};
 
 use serde_json::Value;
-use zip::{write::SimpleFileOptions, CompressionMethod, ZipArchive, ZipWriter};
 use zeroize::{Zeroize, Zeroizing};
+use zip::{write::SimpleFileOptions, CompressionMethod, ZipArchive, ZipWriter};
 
 use crate::core::backup::error::{BackupResult, MajikKeyBackupError as E};
 use crate::core::backup::types::{
