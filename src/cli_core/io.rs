@@ -56,16 +56,18 @@ pub fn read_bytes_with_limit(path: &Path, maximum: u64) -> CliOutcome<Vec<u8>> {
     if metadata.len() > maximum {
         return Err(CliError::new(format!(
             "Cannot read \"{}\": file exceeds the {}-byte input limit",
-            path.display(), maximum
+            path.display(),
+            maximum
         )));
     }
 
-    let length: usize = metadata.len().try_into()
+    let length: usize = metadata
+        .len()
+        .try_into()
         .map_err(|_| CliError::new("File size cannot be represented on this platform"))?;
     let mut bytes = vec![0u8; length];
-    file.read_exact(&mut bytes).map_err(|e| {
-        CliError::new(format!("Cannot read \"{}\": {e}", path.display()))
-    })?;
+    file.read_exact(&mut bytes)
+        .map_err(|e| CliError::new(format!("Cannot read \"{}\": {e}", path.display())))?;
     Ok(bytes)
 }
 
@@ -125,10 +127,13 @@ pub fn write_secure_file(path: &Path, data: &[u8], overwrite: bool) -> CliOutcom
     // Random, exclusive sibling temp file: never follow or truncate a
     // pre-created symlink and never reuse a predictable temporary name.
     let random = generate_random_bytes(16);
-    let suffix = random.iter().map(|byte| format!("{byte:02x}")).collect::<String>();
-    let file_name = path.file_name().ok_or_else(|| {
-        CliError::new("Output path must name a file")
-    })?;
+    let suffix = random
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect::<String>();
+    let file_name = path
+        .file_name()
+        .ok_or_else(|| CliError::new("Output path must name a file"))?;
     let mut temp_name = file_name.to_os_string();
     temp_name.push(format!(".{suffix}.tmp"));
     let temp = path.with_file_name(temp_name);
