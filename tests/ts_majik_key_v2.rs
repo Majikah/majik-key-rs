@@ -126,8 +126,8 @@ fn unknown_future_keys_survive_parse_serialize_but_block_rotation() {
     let mut json = account["json"].clone();
     let future = serde_json::json!({
         "id": "pq:future-kem-9000",
-        "publicKey": "AAAA",
-        "encryptedSecretKey": "BBBB",
+        "publicKey": B64.encode([1u8; 32]),
+        "encryptedSecretKey": B64.encode([2u8; 28]),
         "derivation": {"scheme": "future", "version": 9},
         "custom": true
     });

@@ -527,7 +527,7 @@ fn unknown_future_key_entries_round_trip_untouched() {
     let acct = &v()["account"];
     let mut j = acct["json"].clone();
     let future = serde_json::json!({
-        "id": "pq:hqc-999", "publicKey": "AAAA", "encryptedSecretKey": "BBBB",
+        "id": "pq:hqc-999", "publicKey": B64.encode([1u8; 32]), "encryptedSecretKey": B64.encode([2u8; 28]),
         "derivation": {"scheme": "hkdf-sha512-v2", "version": 2, "extraField": 7},
         "somethingNew": true
     });
