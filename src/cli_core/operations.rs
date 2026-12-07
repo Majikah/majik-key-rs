@@ -10,8 +10,8 @@ use zeroize::{Zeroize, Zeroizing};
 
 use super::errors::{CliError, CliOutcome};
 use super::io::{
-    read_bytes, read_bytes_with_limit, read_text, resolve_cli_path, resolve_output_path, short_fingerprint, slugify,
-    write_json_secure, write_secure_file,
+    read_bytes, read_bytes_with_limit, read_text, resolve_cli_path, resolve_output_path,
+    short_fingerprint, slugify, write_json_secure, write_secure_file,
 };
 use super::key::{
     default_key_file_name, describe_key, enum_str, load_key_file, lock_key, parse_key_ids,
@@ -84,12 +84,13 @@ pub(crate) fn read_mnemonic_input(
     };
 
     let bytes = Zeroizing::new(read_bytes_with_limit(&resolve_cli_path(file), 128 * 1024)?);
-    let text = Zeroizing::new(String::from_utf8(bytes.to_vec())
-        .map_err(|error| {
+    let text = Zeroizing::new(
+        String::from_utf8(bytes.to_vec()).map_err(|error| {
             let mut invalid_bytes = error.into_bytes();
             invalid_bytes.zeroize();
             CliError::new("Mnemonic file is not valid UTF-8")
-        })?);
+        })?,
+    );
     let trimmed = text.trim();
 
     if trimmed.starts_with('{') {
@@ -107,7 +108,10 @@ pub(crate) fn read_mnemonic_input(
                     .get("language")
                     .and_then(Value::as_str)
                     .map(str::to_string);
-                if language.as_ref().is_some_and(|value| value.is_empty() || value.len() > 32) {
+                if language
+                    .as_ref()
+                    .is_some_and(|value| value.is_empty() || value.len() > 32)
+                {
                     return Err(CliError::new("MnemonicJSON language field is invalid"));
                 }
                 return Ok((mnemonic, language));
