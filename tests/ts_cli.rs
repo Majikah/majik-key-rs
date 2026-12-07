@@ -572,7 +572,6 @@ fn unknown_command_and_no_args_are_usage_errors() {
     assert_eq!(code(&run(&["--version"], &[])), 0);
 }
 
-
 #[test]
 fn mjkkey_account_export_validate_restore_and_edit_preserve_the_native_format() {
     let sb = Sandbox::new();
@@ -658,14 +657,8 @@ fn standalone_keypair_cli_exports_all_formats_validates_and_imports() {
     assert_eq!(code(&o), 0, "{}", err(&o));
 
     let o = run(
-        &[
-            "create",
-            "--mnemonic-file",
-            &phrase,
-            "-o",
-            &destination,
-        ],
-        &[( "MAJIK_KEY_PASSPHRASE", "destination passphrase 123" )],
+        &["create", "--mnemonic-file", &phrase, "-o", &destination],
+        &[("MAJIK_KEY_PASSPHRASE", "destination passphrase 123")],
     );
     assert_eq!(code(&o), 0, "{}", err(&o));
 
@@ -738,7 +731,7 @@ fn standalone_keypair_cli_exports_all_formats_validates_and_imports() {
 
     let o = run(
         &["keypair", "import", &destination, &cbor_pair, "--json"],
-        &[( "MAJIK_KEY_PASSPHRASE", "destination passphrase 123" )],
+        &[("MAJIK_KEY_PASSPHRASE", "destination passphrase 123")],
     );
     assert_eq!(code(&o), 0, "{}", err(&o));
 
