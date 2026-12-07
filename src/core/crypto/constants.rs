@@ -111,7 +111,6 @@ pub const SALT_SIZE: usize = 32;
 /// Schema version of the `keys` array in `MajikKeyJson`.
 pub const KEYS_VERSION: u32 = 1;
 
-
 #[cfg(test)]
 mod security_version_tests {
     use super::*;
