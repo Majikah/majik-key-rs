@@ -171,42 +171,34 @@ impl MajikMessageIdentity {
     }
 
     /// Account/contact identifier encoded into this identity.
-
     pub fn id(&self) -> &str {
         &self.id
     }
     /// User identifier associated with the identity.
-
     pub fn user_id(&self) -> &str {
         &self.user_id
     }
     /// Base64-encoded X25519 public key associated with the identity.
-
     pub fn public_key(&self) -> &str {
         &self.public_key
     }
     /// Integrity hash over the user ID, public key, identity ID, and ML key.
-
     pub fn phash(&self) -> &str {
         &self.phash
     }
     /// Human-readable display label.
-
     pub fn label(&self) -> &str {
         &self.label
     }
     /// Identity creation timestamp in ISO 8601 form.
-
     pub fn timestamp(&self) -> &str {
         &self.timestamp
     }
     /// Whether the identity is marked as restricted.
-
     pub fn restricted(&self) -> bool {
         self.restricted
     }
     /// Alias for [`MajikMessageIdentity::restricted`].
-
     pub fn is_restricted(&self) -> bool {
         self.restricted
     }
@@ -228,7 +220,6 @@ impl MajikMessageIdentity {
     /// Check whether the identity hash matches the supplied user ID and public key.
     ///
     /// Returns an error for empty inputs; otherwise returns `false` when the values differ.
-
     pub fn matches(&self, user_id: &str, public_key: &str) -> MajikKeyResult<bool> {
         if user_id.trim().is_empty() || public_key.trim().is_empty() {
             return Err(MajikKeyError::msg(
@@ -239,7 +230,6 @@ impl MajikMessageIdentity {
     }
 
     /// Export a detached serializable identity snapshot.
-
     pub fn to_json(&self) -> MajikMessageIdentityJson {
         MajikMessageIdentityJson {
             id: self.id.clone(),
@@ -254,13 +244,11 @@ impl MajikMessageIdentity {
     }
 
     /// Reconstruct an identity and validate its timestamp and integrity hash.
-
     pub fn from_json(json: &MajikMessageIdentityJson) -> MajikKeyResult<Self> {
         Self::new(json.clone())
     }
 
     /// Parse JSON text and reconstruct an integrity-validated identity.
-
     pub fn from_json_str(json: &str) -> MajikKeyResult<Self> {
         Self::from_json(&serde_json::from_str(json)?)
     }
