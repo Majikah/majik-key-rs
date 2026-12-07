@@ -788,7 +788,7 @@ impl MajikKey {
                     "Dangerous secret supplied for absent key \"{id}\""
                 )));
             }
-            let decoded = base64_to_uint8array(b64)?;
+            let decoded = Zeroizing::new(base64_to_uint8array(b64)?);
             if decoded.is_empty() || array_to_base64(&decoded) != b64 {
                 return Err(MajikKeyError::msg(format!(
                     "Non-canonical base64 secret material for \"{id}\""
@@ -802,7 +802,7 @@ impl MajikKey {
                 }
                 return Ok(());
             }
-            secrets.insert(id, Zeroizing::new(decoded));
+            secrets.insert(id, decoded);
             Ok(())
         };
         put(KeyId::X25519, &parsed.private_key_base64)?;
