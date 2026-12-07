@@ -195,7 +195,6 @@ mod security_version_tests {
     }
 
     #[test]
-    #[test]
     fn compatibility_conversions_remain_available_but_strict_helpers_fail_closed() {
         assert_eq!(KdfVersion::try_from_u8(1), Ok(KdfVersion::Pbkdf2));
         assert_eq!(KdfVersion::try_from_u8(2), Ok(KdfVersion::Argon2id));
@@ -210,6 +209,7 @@ mod security_version_tests {
         }
     }
 
+    #[test]
     fn kdf_profiles_are_purpose_specific_and_stable() {
         assert_eq!(
             ARGON2_PASSPHRASE_PARAMS,
