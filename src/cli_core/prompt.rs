@@ -12,7 +12,8 @@ use std::io::{IsTerminal, Write};
 
 use zeroize::{Zeroize, Zeroizing};
 
-const MAX_SECRET_INPUT_BYTES: usize = 4096;
+const MAX_SECRET_INPUT_CHARS: usize = 4096;
+const MAX_SECRET_INPUT_BYTES: usize = MAX_SECRET_INPUT_CHARS * 4;
 
 use super::errors::{CliError, CliOutcome};
 use super::io::read_stdin_line;
@@ -120,13 +121,19 @@ fn read_hidden_tty(message: &str) -> CliOutcome<Zeroizing<String>> {
         }
     }
 
-    String::from_utf8(bytes.to_vec())
-        .map(Zeroizing::new)
-        .map_err(|error| {
-            let mut invalid_bytes = error.into_bytes();
-            invalid_bytes.zeroize();
-            CliError::new("Input was not valid UTF-8.")
-        })
+    let value = String::from_utf8(bytes.to_vec()).map_err(|error| {
+        let mut invalid_bytes = error.into_bytes();
+        invalid_bytes.zeroize();
+        CliError::new("Input was not valid UTF-8.")
+    })?;
+    if value.encode_utf16().count() > MAX_SECRET_INPUT_CHARS {
+        let mut value = value;
+        value.zeroize();
+        return Err(CliError::new(format!(
+            "Secret input exceeds the {MAX_SECRET_INPUT_CHARS}-character limit."
+        )));
+    }
+    Ok(Zeroizing::new(value))
 }
 
 /// Non-Unix fallback (untested in CI here): rpassword handles the console modes.
@@ -136,11 +143,13 @@ fn read_hidden_tty(message: &str) -> CliOutcome<Zeroizing<String>> {
     let _ = std::io::stderr().flush();
 
     match rpassword::read_password() {
-        Ok(value) if value.len() <= MAX_SECRET_INPUT_BYTES => Ok(Zeroizing::new(value)),
+        Ok(value) if value.encode_utf16().count() <= MAX_SECRET_INPUT_CHARS => {
+            Ok(Zeroizing::new(value))
+        }
         Ok(mut value) => {
             value.zeroize();
             Err(CliError::new(format!(
-                "Secret input exceeds the {MAX_SECRET_INPUT_BYTES}-byte limit."
+                "Secret input exceeds the {MAX_SECRET_INPUT_CHARS}-character limit."
             )))
         }
         Err(e) if e.kind() == std::io::ErrorKind::Interrupted => Err(CliError::cancelled()),
@@ -203,9 +212,9 @@ fn from_non_interactive_source(source: PassphraseSource) -> CliOutcome<Option<Ze
                 "--passphrase-stdin was given but stdin was empty.",
             ));
         }
-        if line.len() > MAX_SECRET_INPUT_BYTES {
+        if line.encode_utf16().count() > MAX_SECRET_INPUT_CHARS {
             return Err(CliError::new(format!(
-                "Secret input exceeds the {MAX_SECRET_INPUT_BYTES}-byte limit."
+                "Secret input exceeds the {MAX_SECRET_INPUT_CHARS}-character limit."
             )));
         }
         return Ok(Some(line));
@@ -213,10 +222,10 @@ fn from_non_interactive_source(source: PassphraseSource) -> CliOutcome<Option<Ze
     let value = env_value(source.env_var);
     if value
         .as_ref()
-        .is_some_and(|secret| secret.len() > MAX_SECRET_INPUT_BYTES)
+        .is_some_and(|secret| secret.encode_utf16().count() > MAX_SECRET_INPUT_CHARS)
     {
         return Err(CliError::new(format!(
-            "Secret input exceeds the {MAX_SECRET_INPUT_BYTES}-byte limit."
+            "Secret input exceeds the {MAX_SECRET_INPUT_CHARS}-character limit."
         )));
     }
     Ok(value)
@@ -280,9 +289,9 @@ pub fn get_new_passphrase(
 
 /// Normalise a typed/pasted mnemonic: lowercase, single spaces.
 pub fn normalize_mnemonic(raw: &str) -> CliOutcome<String> {
-    if raw.len() > MAX_SECRET_INPUT_BYTES {
+    if raw.encode_utf16().count() > MAX_SECRET_INPUT_CHARS {
         return Err(CliError::new(format!(
-            "Recovery phrase exceeds the {MAX_SECRET_INPUT_BYTES}-byte input limit."
+            "Recovery phrase exceeds the {MAX_SECRET_INPUT_CHARS}-character input limit."
         )));
     }
     let mut normalized = String::with_capacity(raw.len());

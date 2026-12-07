@@ -30,7 +30,7 @@ pub fn validate_mnemonic_json_shape(input: &Value) -> BackupResult<MnemonicJson>
     }
 
     match obj.get("id").and_then(Value::as_str) {
-        Some(s) if !s.trim().is_empty() && s.chars().count() <= MAX_BACKUP_ID_CHARS => {}
+        Some(s) if !s.trim().is_empty() && s.encode_utf16().count() <= MAX_BACKUP_ID_CHARS => {}
         _ => return Err(invalid("missing, empty or oversized `id`")),
     }
     let seed = match obj.get("seed").and_then(Value::as_array) {

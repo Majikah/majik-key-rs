@@ -17,6 +17,10 @@ const MAX_REGISTRY_KEY_FIELD_CHARS: usize = 64 * 1024;
 const MAX_REGISTRY_ID_CHARS: usize = 128;
 const MAX_DERIVATION_FIELD_CHARS: usize = 128;
 
+fn js_string_length(value: &str) -> usize {
+    value.encode_utf16().count()
+}
+
 pub struct MajikKeyValidator;
 
 impl MajikKeyValidator {
@@ -24,7 +28,7 @@ impl MajikKeyValidator {
         if mnemonic.is_empty() {
             return Err(MajikKeyError::msg("Mnemonic must be a non-empty string"));
         }
-        if mnemonic.chars().count() > MAX_MNEMONIC_CHARS {
+        if mnemonic.encode_utf16().count() > MAX_MNEMONIC_CHARS {
             return Err(MajikKeyError::msg(
                 "Mnemonic exceeds the maximum input length",
             ));
