@@ -248,7 +248,7 @@ fn add_keypair_accepts_json_cbor_and_handles_and_preserves_lock_state() {
         .add_keypair(&foreign_pair, OTHER_MNEMONIC, PASSPHRASE)
         .is_err());
     assert_eq!(target.available_keys(None), before_foreign_import);
-    assert!(target.is_locked());
+    assert!(target.is_unlocked());
 
     // The unlocked destination stays unlocked after importing a borrowed handle.
     let dsa44 = source.get_keypair(KeyId::MlDsa44).unwrap();

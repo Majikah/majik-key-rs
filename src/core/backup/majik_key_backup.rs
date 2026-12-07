@@ -9,7 +9,7 @@ use std::io::{Cursor, Read, Write};
 
 use serde_json::Value;
 use zip::{write::SimpleFileOptions, CompressionMethod, ZipArchive, ZipWriter};
-use zeroize::Zeroizing;
+use zeroize::{Zeroize, Zeroizing};
 
 use crate::core::backup::error::{BackupResult, MajikKeyBackupError as E};
 use crate::core::backup::types::{
@@ -30,6 +30,23 @@ const MAX_BACKUP_ARCHIVE_ENTRIES: usize = 32;
 const MAX_BACKUP_ENTRY_BYTES: u64 = 8 * 1024 * 1024;
 const MAX_BACKUP_TOTAL_UNCOMPRESSED_BYTES: u64 = 32 * 1024 * 1024;
 const MAX_BACKUP_COMPRESSION_RATIO: u64 = 200;
+
+fn zeroize_json_strings(value: &mut Value) {
+    match value {
+        Value::String(value) => value.zeroize(),
+        Value::Array(values) => {
+            for value in values {
+                zeroize_json_strings(value);
+            }
+        }
+        Value::Object(values) => {
+            for value in values.values_mut() {
+                zeroize_json_strings(value);
+            }
+        }
+        _ => {}
+    }
+}
 
 #[derive(Debug, Clone)]
 pub struct MajikKeyBackup {
@@ -69,9 +86,11 @@ impl MajikKeyBackup {
                 "backup JSON must be non-empty and no larger than 128 KiB".into(),
             ));
         }
-        let v: Value =
+        let mut value: Value =
             serde_json::from_str(input).map_err(|e| E::InvalidBackupJson(e.to_string()))?;
-        Self::from_json(&v)
+        let result = Self::from_json(&value);
+        zeroize_json_strings(&mut value);
+        result
     }
 
     /// Decodes a MajikByte PNG backup and validates the embedded payload.
@@ -84,19 +103,22 @@ impl MajikKeyBackup {
         if !codec.is_valid_png(png) {
             return Err(E::InvalidBackupPng("not a recognized MajikByte PNG".into()));
         }
-        let decoded: Value = codec
-            .decode(png)
-            .and_then(|b64| {
-                if b64.len() > MAX_BACKUP_JSON_BYTES.div_ceil(3) * 4 {
-                    return Err("embedded backup payload exceeds the 128 KiB JSON limit".into());
-                }
-                let text = base64_to_utf8(&b64).map_err(|e| E::InvalidBackupPng(e.to_string()))?;
-                serde_json::from_str(&text).map_err(|e| E::InvalidBackupPng(e.to_string()))
-            })
-            .map_err(|e| E::InvalidBackupPng(format!("could not decode embedded payload ({e})")))?;
-        Ok(Self {
-            data: validate_mnemonic_json_shape(&decoded)?,
-        })
+        let encoded = Zeroizing::new(codec.decode(png)
+            .map_err(|e| E::InvalidBackupPng(format!("could not decode embedded payload ({e})")))?);
+        if encoded.len() > MAX_BACKUP_JSON_BYTES.div_ceil(3) * 4 {
+            return Err(E::InvalidBackupPng(
+                "embedded backup payload exceeds the 128 KiB JSON limit".into(),
+            ));
+        }
+        let text = Zeroizing::new(
+            base64_to_utf8(&encoded)
+                .map_err(|e| E::InvalidBackupPng(e.to_string()))?,
+        );
+        let mut value: Value = serde_json::from_str(&text)
+            .map_err(|e| E::InvalidBackupPng(e.to_string()))?;
+        let result = validate_mnemonic_json_shape(&value);
+        zeroize_json_strings(&mut value);
+        Ok(Self { data: result? })
     }
 
     /// Parses a `.zip` backup archive. Classification is by magic bytes, not
