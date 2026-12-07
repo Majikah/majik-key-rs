@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 use unicode_normalization::UnicodeNormalization;
-use zeroize::Zeroizing;
+use zeroize::{Zeroize, Zeroizing};
 
 use super::errors::{CliError, CliOutcome};
 use super::io::{
@@ -85,7 +85,11 @@ pub(crate) fn read_mnemonic_input(
 
     let bytes = Zeroizing::new(read_bytes_with_limit(&resolve_cli_path(file), 128 * 1024)?);
     let text = Zeroizing::new(String::from_utf8(bytes.to_vec())
-        .map_err(|_| CliError::new("Mnemonic file is not valid UTF-8"))?);
+        .map_err(|error| {
+            let mut invalid_bytes = error.into_bytes();
+            invalid_bytes.zeroize();
+            CliError::new("Mnemonic file is not valid UTF-8")
+        })?);
     let trimmed = text.trim();
 
     if trimmed.starts_with('{') {
@@ -96,7 +100,8 @@ pub(crate) fn read_mnemonic_input(
                     .map(Value::as_str)
                     .collect::<Option<Vec<_>>>()
                     .ok_or_else(|| CliError::new("MnemonicJSON seed must contain only words"))?;
-                let mnemonic = Zeroizing::new(normalize_mnemonic(&words.join(" "))?);
+                let joined = Zeroizing::new(words.join(" "));
+                let mnemonic = Zeroizing::new(normalize_mnemonic(&joined)?);
                 assert_mnemonic_shape(&mnemonic)?;
                 let language = parsed
                     .get("language")

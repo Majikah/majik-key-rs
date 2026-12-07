@@ -246,5 +246,9 @@ pub fn read_stdin_line() -> CliOutcome<zeroize::Zeroizing<String>> {
     }
     String::from_utf8(line.to_vec())
         .map(zeroize::Zeroizing::new)
-        .map_err(|_| CliError::new("Stdin input is not valid UTF-8"))
+        .map_err(|error| {
+            let mut invalid_bytes = error.into_bytes();
+            invalid_bytes.zeroize();
+            CliError::new("Stdin input is not valid UTF-8")
+        })
 }

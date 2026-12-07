@@ -85,7 +85,7 @@ impl MajikKeyValidator {
         let bounded = |value: Option<&str>, maximum: usize, field: &str| -> MajikKeyResult<()> {
             if value.is_some_and(|v| v.chars().count() > maximum) {
                 return Err(MajikKeyError::msg(format!(
-                    "Invalid MajikKey JSON: \\"{field}\\" exceeds its size limit"
+                    "Invalid MajikKey JSON: \"{field}\" exceeds its size limit"
                 )));
             }
             Ok(())

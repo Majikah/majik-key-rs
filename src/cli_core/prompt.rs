@@ -122,7 +122,11 @@ fn read_hidden_tty(message: &str) -> CliOutcome<Zeroizing<String>> {
 
     String::from_utf8(bytes.to_vec())
         .map(Zeroizing::new)
-        .map_err(|_| CliError::new("Input was not valid UTF-8."))
+        .map_err(|error| {
+            let mut invalid_bytes = error.into_bytes();
+            invalid_bytes.zeroize();
+            CliError::new("Input was not valid UTF-8.")
+        })
 }
 
 /// Non-Unix fallback (untested in CI here): rpassword handles the console modes.
@@ -199,6 +203,11 @@ fn from_non_interactive_source(source: PassphraseSource) -> CliOutcome<Option<Ze
                 "--passphrase-stdin was given but stdin was empty.",
             ));
         }
+        if line.len() > MAX_SECRET_INPUT_BYTES {
+            return Err(CliError::new(format!(
+                "Secret input exceeds the {MAX_SECRET_INPUT_BYTES}-byte limit."
+            )));
+        }
         return Ok(Some(line));
     }
     let value = env_value(source.env_var);
@@ -273,11 +282,14 @@ pub fn normalize_mnemonic(raw: &str) -> CliOutcome<String> {
             "Recovery phrase exceeds the {MAX_SECRET_INPUT_BYTES}-byte input limit."
         )));
     }
-    Ok(raw
-        .split_whitespace()
-        .map(str::to_lowercase)
-        .collect::<Vec<_>>()
-        .join(" "))
+    let mut normalized = String::with_capacity(raw.len());
+    for word in raw.split_whitespace() {
+        if !normalized.is_empty() {
+            normalized.push(' ');
+        }
+        normalized.extend(word.chars().flat_map(char::to_lowercase));
+    }
+    Ok(normalized)
 }
 
 pub fn assert_mnemonic_shape(mnemonic: &str) -> CliOutcome<()> {
