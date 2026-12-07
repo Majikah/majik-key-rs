@@ -517,3 +517,81 @@ impl KeyStore {
         out
     }
 }
+
+
+#[cfg(test)]
+mod security_validation_tests {
+    use super::*;
+    use curve25519_dalek::montgomery::MontgomeryPoint;
+
+    fn x25519_public(secret: &[u8; 32]) -> Vec<u8> {
+        let mut basepoint = [0u8; 32];
+        basepoint[0] = 9;
+        MontgomeryPoint(basepoint).mul_clamped(*secret).to_bytes().to_vec()
+    }
+
+    fn x25519_slot(public_key: Vec<u8>, secret_key: &[u8; 32], vault_key: &[u8; 32]) -> KeySlot {
+        KeySlot {
+            id: KeyId::X25519,
+            public_key,
+            encrypted_secret_key: Some(KeyStore::seal(vault_key, secret_key).expect("seal")),
+            secret_key: None,
+            derivation: algorithm(KeyId::X25519).derivation.clone(),
+            created_at: None,
+        }
+    }
+
+    #[test]
+    fn unlock_rejects_public_key_substitution_and_remains_locked() {
+        let vault_key = [0xA5; 32];
+        let private_key = [0x37; 32];
+        let mut store = KeyStore::default();
+        store.slots.insert(
+            KeyId::X25519,
+            x25519_slot(vec![0x42; 32], &private_key, &vault_key),
+        );
+
+        assert!(store.unlock(&VaultKeys::uniform(&vault_key)).is_err());
+        assert!(!store.is_unlocked());
+        assert!(store.peek_secret_key(KeyId::X25519).is_none());
+    }
+
+    #[test]
+    fn unlock_accepts_a_matching_x25519_keypair() {
+        let vault_key = [0xA5; 32];
+        let private_key = [0x37; 32];
+        let public_key = x25519_public(&private_key);
+        let mut store = KeyStore::default();
+        store.slots.insert(
+            KeyId::X25519,
+            x25519_slot(public_key, &private_key, &vault_key),
+        );
+
+        store.unlock(&VaultKeys::uniform(&vault_key)).expect("valid keypair");
+        assert!(store.is_unlocked());
+        assert_eq!(store.peek_secret_key(KeyId::X25519), Some(private_key.as_slice()));
+    }
+
+    #[test]
+    fn dangerous_secret_attachment_is_atomic_on_keypair_mismatch() {
+        let private_key = [0x37; 32];
+        let mut store = KeyStore::default();
+        store.slots.insert(
+            KeyId::X25519,
+            KeySlot {
+                id: KeyId::X25519,
+                public_key: vec![0x42; 32],
+                encrypted_secret_key: None,
+                secret_key: None,
+                derivation: algorithm(KeyId::X25519).derivation.clone(),
+                created_at: None,
+            },
+        );
+
+        let mut secrets = BTreeMap::new();
+        secrets.insert(KeyId::X25519, Zeroizing::new(private_key.to_vec()));
+        assert!(store.attach_secrets(secrets).is_err());
+        assert!(!store.is_unlocked());
+        assert!(store.peek_secret_key(KeyId::X25519).is_none());
+    }
+}
