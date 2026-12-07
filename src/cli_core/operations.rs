@@ -23,11 +23,36 @@ use super::prompt::{
     prompt_mnemonic, read_hidden, PassphraseSource, ENV_NEW_PASSPHRASE, ENV_PASSPHRASE,
 };
 use super::types::*;
+use crate::core::backup::validator::validate_mnemonic_json_shape;
 use crate::{
     algorithm, derive_keys, fingerprint_from_public_raw, generate_random_bytes, looks_like_png,
     looks_like_zip, mnemonic_to_seed, BackupSeed, CreateBackupParams, KeyId, MajikKey,
     MajikKeyBackup, MajikKeyCreateOptions, MnemonicLanguage, ToZipOptions,
 };
+
+struct ZeroizingJsonValue(Value);
+
+impl Drop for ZeroizingJsonValue {
+    fn drop(&mut self) {
+        fn wipe(value: &mut Value) {
+            match value {
+                Value::String(value) => value.zeroize(),
+                Value::Array(values) => {
+                    for value in values {
+                        wipe(value);
+                    }
+                }
+                Value::Object(values) => {
+                    for value in values.values_mut() {
+                        wipe(value);
+                    }
+                }
+                _ => {}
+            }
+        }
+        wipe(&mut self.0);
+    }
+}
 
 // ─── Shared helpers ─────────────────────────────────────────────────────────
 
@@ -92,29 +117,16 @@ pub(crate) fn read_mnemonic_input(
     let trimmed = text.trim();
 
     if trimmed.starts_with('{') {
-        if let Ok(parsed) = serde_json::from_str::<Value>(trimmed) {
-            if let Some(seed) = parsed.get("seed").and_then(Value::as_array) {
-                let words = seed
-                    .iter()
-                    .map(Value::as_str)
-                    .collect::<Option<Vec<_>>>()
-                    .ok_or_else(|| CliError::new("MnemonicJSON seed must contain only words"))?;
-                let joined = Zeroizing::new(words.join(" "));
-                let mnemonic = Zeroizing::new(normalize_mnemonic(&joined)?);
-                assert_mnemonic_shape(&mnemonic)?;
-                let language = parsed
-                    .get("language")
-                    .and_then(Value::as_str)
-                    .map(str::to_string);
-                if language
-                    .as_ref()
-                    .is_some_and(|value| value.is_empty() || value.len() > 32)
-                {
-                    return Err(CliError::new("MnemonicJSON language field is invalid"));
-                }
-                return Ok((mnemonic, language));
-            }
-        }
+        let parsed = serde_json::from_str::<Value>(trimmed)
+            .map_err(|error| CliError::new(format!("MnemonicJSON is invalid: {error}")))?;
+        let parsed = ZeroizingJsonValue(parsed);
+        let backup = validate_mnemonic_json_shape(&parsed.0)
+            .map_err(|error| CliError::new(error.to_string()))?;
+        let joined = Zeroizing::new(backup.seed.join(" "));
+        let mnemonic = Zeroizing::new(normalize_mnemonic(&joined)?);
+        assert_mnemonic_shape(&mnemonic)?;
+        let language = backup.language.map(|language| language.as_str().to_string());
+        return Ok((mnemonic, language));
     }
 
     let mnemonic = Zeroizing::new(normalize_mnemonic(trimmed)?);
