@@ -738,7 +738,9 @@ fn standalone_keypair_cli_exports_all_formats_validates_and_imports() {
     assert_eq!(code(&missing_phrase), 1);
     let missing_phrase_output = format!("{}{}", err(&missing_phrase), out(&missing_phrase));
     assert!(
-        missing_phrase_output.to_lowercase().contains("interactive terminal"),
+        missing_phrase_output
+            .to_lowercase()
+            .contains("interactive terminal"),
         "expected a non-interactive recovery-phrase prompt error, got: {missing_phrase_output}"
     );
     let before_import: Value = read_json(&sb.path("destination.json"));
