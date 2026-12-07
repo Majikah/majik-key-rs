@@ -103,8 +103,10 @@ impl From<KdfVersion> for u8 {
     }
 }
 
-/// Argon2id parameters.
-#[derive(Debug, Clone, Copy)]
+/// Immutable Argon2id profile parameters. The values below are compatibility
+/// commitments: changing any field requires a new persisted KDF profile/version
+/// and migration vectors. Keep each purpose-specific profile separate.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Argon2Params {
     /// memory in KiB
     pub mem_cost_kib: u32,
@@ -116,6 +118,7 @@ pub struct Argon2Params {
     pub output_len: usize,
 }
 
+/// Vault passphrase profile v2: Argon2id, m=64 MiB, t=3, p=4, output=32 bytes.
 pub const ARGON2_PASSPHRASE_PARAMS: Argon2Params = Argon2Params {
     mem_cost_kib: 65536, // 64 MB
     time_cost: 3,
@@ -123,6 +126,7 @@ pub const ARGON2_PASSPHRASE_PARAMS: Argon2Params = Argon2Params {
     output_len: 32,
 };
 
+/// Mnemonic-backup profile v2: Argon2id, m=64 MiB, t=3, p=2, output=32 bytes.
 pub const ARGON2_MNEMONIC_PARAMS: Argon2Params = Argon2Params {
     mem_cost_kib: 65536,
     time_cost: 3,
@@ -165,5 +169,44 @@ mod security_version_tests {
         );
         assert!(try_backup_salt_for(Some(3)).is_err());
         assert!(try_backup_salt_for(Some(255)).is_err());
+    }
+
+    #[test]
+    fn serde_kdf_version_deserialization_rejects_unknown_values() {
+        assert_eq!(
+            serde_json::from_str::<KdfVersion>("1").expect("legacy version"),
+            KdfVersion::Pbkdf2
+        );
+        assert_eq!(
+            serde_json::from_str::<KdfVersion>("2").expect("current version"),
+            KdfVersion::Argon2id
+        );
+        for unsupported in ["0", "3", "255"] {
+            assert!(serde_json::from_str::<KdfVersion>(unsupported).is_err());
+        }
+    }
+
+    #[test]
+    fn kdf_profiles_are_purpose_specific_and_stable() {
+        assert_eq!(
+            ARGON2_PASSPHRASE_PARAMS,
+            Argon2Params {
+                mem_cost_kib: 65_536,
+                time_cost: 3,
+                parallelism: 4,
+                output_len: 32,
+            }
+        );
+        assert_eq!(
+            ARGON2_MNEMONIC_PARAMS,
+            Argon2Params {
+                mem_cost_kib: 65_536,
+                time_cost: 3,
+                parallelism: 2,
+                output_len: 32,
+            }
+        );
+        assert_eq!(PBKDF2_PASSPHRASE_ITERATIONS, 250_000);
+        assert_eq!(PBKDF2_MNEMONIC_ITERATIONS, 200_000);
     }
 }
