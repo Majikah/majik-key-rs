@@ -243,7 +243,6 @@ pub struct BackupArgs {
     pub write: WriteArgs,
 }
 
-
 #[derive(Args, Debug, Clone)]
 pub struct KeyFileArgs {
     /// Account file in JSON or MJKKEY format.
