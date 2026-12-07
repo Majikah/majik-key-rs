@@ -2,6 +2,7 @@
 
 use serde_json::Value;
 
+use crate::core::crypto::constants::KEYS_VERSION;
 use crate::core::error::{MajikKeyError, MajikKeyResult};
 use crate::core::types::MajikKeyJson;
 
@@ -84,6 +85,12 @@ impl MajikKeyValidator {
     /// Registry JSON may omit the legacy public-key mirror; the legacy shape
     /// validator below remains responsible for its required-field rules.
     pub fn validate_json_boundary(json: &MajikKeyJson) -> MajikKeyResult<()> {
+        if json.keys_version.is_some_and(|version| version != KEYS_VERSION) {
+            return Err(MajikKeyError::msg(format!(
+                "Unsupported key registry schema version; this library supports v{KEYS_VERSION}"
+            )));
+        }
+
         let bounded = |value: Option<&str>, maximum: usize, field: &str| -> MajikKeyResult<()> {
             if value.is_some_and(|v| v.chars().count() > maximum) {
                 return Err(MajikKeyError::msg(format!(
@@ -253,5 +260,25 @@ impl MajikKeyValidator {
             !value.trim().is_empty(),
             &format!("{field} must be a non-empty string"),
         )
+    }
+}
+
+
+#[cfg(test)]
+mod security_schema_version_tests {
+    use super::*;
+
+    #[test]
+    fn explicit_key_registry_schema_versions_fail_closed() {
+        let mut json = MajikKeyJson::default();
+        assert!(MajikKeyValidator::validate_json_boundary(&json).is_ok());
+
+        for unsupported in [0, 2, u32::MAX] {
+            json.keys_version = Some(unsupported);
+            assert!(MajikKeyValidator::validate_json_boundary(&json).is_err());
+        }
+
+        json.keys_version = Some(KEYS_VERSION);
+        assert!(MajikKeyValidator::validate_json_boundary(&json).is_ok());
     }
 }
