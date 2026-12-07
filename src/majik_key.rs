@@ -1727,8 +1727,8 @@ impl MajikKey {
         private_raw: &[u8],
         mnemonic: &str,
     ) -> MajikKeyResult<String> {
-        let salt = try_backup_salt_for(Some(BACKUP_SALT_WRITE_VERSION))
-            .map_err(MajikKeyError::msg)?;
+        let salt =
+            try_backup_salt_for(Some(BACKUP_SALT_WRITE_VERSION)).map_err(MajikKeyError::msg)?;
         let key = derive_key_from_mnemonic_argon2(mnemonic, salt.as_bytes())?;
         let iv = generate_random_bytes(IV_LENGTH);
         let ciphertext = aes_gcm_encrypt(&key, &iv, private_raw)?;
