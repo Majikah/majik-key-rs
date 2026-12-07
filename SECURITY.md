@@ -2,7 +2,7 @@
 
 Majik Key handles private key material for the Majikah ecosystem. We take reports of security issues seriously and appreciate the work of anyone who takes the time to responsibly disclose one.
 
-This document covers how to report a vulnerability, what's in and out of scope, and an honest summary of the library's current security architecture and known limitations.
+This document covers how to report a vulnerability, what's in and out of scope, and an honest summary of the library's current security architecture and known limitations. The cryptographic compatibility and version-evolution contract is maintained in [CRYPTO_AGILITY.md](./CRYPTO_AGILITY.md).
 
 ---
 
