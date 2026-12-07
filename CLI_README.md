@@ -1325,3 +1325,67 @@ majik-key info key.json --json
 ```
 
 **Generate. Protect. Recover. Trust the Chain. Just like Majik.**
+
+
+---
+
+# Complete CLI account and keypair management
+
+The Rust CLI now supports both regular JSON accounts and the native .mjkkey
+binary container. The account format is preserved by in-place edit commands;
+choose an explicit output extension to convert formats.
+
+## Account formats
+
+    majik-key export ./alice.json --format mjkkey -o ./alice.mjkkey
+    majik-key validate ./alice.mjkkey
+    majik-key parse ./alice.json
+    majik-key status ./alice.mjkkey
+    majik-key info ./alice.mjkkey
+
+    majik-key import ./alice.mjkkey -o ./restored.mjkkey
+    majik-key import ./alice.mjkkey --format json -o ./restored.json
+
+MJKKEY import keeps the existing encrypted key material and does not change the
+account passphrase. It always produces a locked account. Regular backup import
+(JSON or ZIP) continues to rebuild an account from its recovery phrase under a
+new passphrase. The Rust CLI still does not decode PNG mnemonic backups because
+the MajikByte PNG codec has no Rust port.
+
+## Standalone keypairs
+
+A standalone keypair carries one algorithm's public and private material. Its
+private key is plaintext in all supported standalone formats and must be
+protected like a secret.
+
+    majik-key keypair export ./alice.mjkkey pq:ml-dsa-87 \
+      --format cbor --i-understand-the-risk -o ./ml-dsa-87.cbor
+
+    majik-key keypair export ./alice.json pq:ml-dsa-87 \
+      --format base64 --i-understand-the-risk --yes -o ./ml-dsa-87.json
+
+    majik-key keypair inspect ./ml-dsa-87.cbor
+    majik-key keypair validate ./ml-dsa-87.cbor
+    majik-key keypair import ./bob.mjkkey ./ml-dsa-87.cbor
+
+Input JSON accepts both byte-array fields and Base64 strings. CBOR is detected
+from a .cbor filename unless --format is explicitly supplied. Import uses the
+library's MajikKey::add_keypair() validation path, preserves the destination
+account's lock state, and migrates legacy PBKDF2 accounts to Argon2id before
+adding a standalone keypair.
+
+Derived views (for example, web3:sol) cannot be exported or imported as
+independent stored keypairs.
+
+## In-memory account sessions
+
+    majik-key session ./alice.mjkkey
+
+The interactive session supports help, status, unlock, lock, info, keys,
+export <path> [json|mjkkey], and exit. Unlock state exists only inside the
+running process; it is never persisted by a one-shot command. The account is
+locked and its private-key buffers are zeroized when the session exits or is
+cancelled.
+
+Both majik-key and mjkkey binaries expose the same command tree. The CLI
+remains opt-in through the Cargo cli feature.
