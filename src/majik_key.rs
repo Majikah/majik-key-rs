@@ -664,7 +664,7 @@ impl MajikKey {
             .map_err(|_| MajikKeyError::InvalidJson("invalid timestamp".into()))?;
         let kdf_version = parsed
             .kdf_version
-            .map(KdfVersion::try_from)
+            .map(KdfVersion::try_from_u8)
             .transpose()
             .map_err(MajikKeyError::msg)?
             .unwrap_or(KdfVersion::Pbkdf2);
@@ -761,7 +761,7 @@ impl MajikKey {
         }
         let kdf_version = b
             .kdf_version
-            .map(KdfVersion::try_from)
+            .map(KdfVersion::try_from_u8)
             .transpose()
             .map_err(MajikKeyError::msg)?
             .unwrap_or(KdfVersion::Argon2id);
@@ -1586,7 +1586,7 @@ impl MajikKey {
         }
         let backup_kdf = parsed
             .backup_kdf_version
-            .map(KdfVersion::try_from)
+            .map(KdfVersion::try_from_u8)
             .transpose()
             .map_err(MajikKeyError::msg)?
             .unwrap_or(KdfVersion::Pbkdf2);

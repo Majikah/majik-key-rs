@@ -39,7 +39,7 @@ A KDF version identifies a complete derivation profile in its purpose-specific c
 
 The purpose-specific Argon2id parameter records are deliberately separate and guarded by regression tests. Never change memory cost, time cost, parallelism, output length, primitive version, or salt construction in place. A parameter change requires a new explicit persisted profile/version, a legacy reader, a migration plan, and known-answer vectors consumed by both language implementations.
 
-The public compatibility conversion helpers that retain historical fallback behavior are deprecated. Security-sensitive parsing in this crate uses fallible version dispatch. New code must use the fallible APIs.
+The explicit compatibility helpers that retain historical fallback behavior (`KdfVersion::from_u8` and `backup_salt_for`) are deprecated. The legacy `From<u8>` trait conversion remains for source compatibility and retains its historical fallback, so it must not be used for untrusted serialized metadata. Security-sensitive parsing in this crate uses `try_from_u8` and `try_backup_salt_for`.
 
 ## Account identity and keypair integrity
 

@@ -81,14 +81,6 @@ impl KdfVersion {
     }
 }
 
-impl TryFrom<u8> for KdfVersion {
-    type Error = &'static str;
-
-    fn try_from(value: u8) -> Result<Self, Self::Error> {
-        Self::try_from_u8(value)
-    }
-}
-
 impl From<u8> for KdfVersion {
     fn from(v: u8) -> Self {
         Self::try_from_u8(v).unwrap_or(KdfVersion::Pbkdf2)
