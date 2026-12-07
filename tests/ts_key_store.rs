@@ -158,7 +158,6 @@ fn duplicate_malformed_and_unknown_secret_ids_are_rejected() {
     assert!(store.attach_secrets(unknown_secret).is_err());
 }
 
-
 #[test]
 fn authenticated_blob_cannot_unlock_against_a_substituted_public_key() {
     let aes_key = [11u8; 32];

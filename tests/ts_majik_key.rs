@@ -209,7 +209,10 @@ fn dangerous_json_roundtrips_every_secret_and_rejects_locked_export() {
     let mut mismatched_pair = exported.clone();
     let wrong_ed = B64.encode([0u8; 64]);
     mismatched_pair.ed_secret_key_base64 = wrong_ed.clone();
-    mismatched_pair.secret_keys.as_mut().unwrap()
+    mismatched_pair
+        .secret_keys
+        .as_mut()
+        .unwrap()
         .insert(KeyId::Ed25519.to_string(), wrong_ed);
     assert!(MajikKey::from_dangerous_json(&mismatched_pair).is_err());
 
@@ -218,7 +221,10 @@ fn dangerous_json_roundtrips_every_secret_and_rejects_locked_export() {
     assert!(MajikKey::from_dangerous_json(&unsupported_kdf).is_err());
 
     let mut unknown_secret = exported.clone();
-    unknown_secret.secret_keys.as_mut().unwrap()
+    unknown_secret
+        .secret_keys
+        .as_mut()
+        .unwrap()
         .insert("pq:future-secret".into(), B64.encode([1u8; 32]));
     assert!(MajikKey::from_dangerous_json(&unknown_secret).is_err());
 
@@ -263,17 +269,28 @@ fn mnemonic_json_and_backup_restore_identity_and_language() {
     let mut unsupported_version = exported.clone();
     unsupported_version.version = Some(99);
     assert!(MajikKey::from_mnemonic_json(
-        &unsupported_version, NEW_PASSPHRASE, None, &Default::default()
-    ).is_err());
+        &unsupported_version,
+        NEW_PASSPHRASE,
+        None,
+        &Default::default()
+    )
+    .is_err());
     let mut extra_field = serde_json::to_value(exported.clone()).unwrap();
     extra_field["unexpected"] = true.into();
     assert!(MajikKey::from_mnemonic_json_str(
-        &extra_field.to_string(), NEW_PASSPHRASE, None, &Default::default()
-    ).is_err());
+        &extra_field.to_string(),
+        NEW_PASSPHRASE,
+        None,
+        &Default::default()
+    )
+    .is_err());
     assert!(MajikKey::from_mnemonic_json_str(
         &format!("{{}}{}", " ".repeat(256 * 1024)),
-        NEW_PASSPHRASE, None, &Default::default()
-    ).is_err());
+        NEW_PASSPHRASE,
+        None,
+        &Default::default()
+    )
+    .is_err());
 
     let backup = english.export_mnemonic_backup(MNEMONIC).unwrap();
     let restored = MajikKey::import_from_mnemonic_backup(
@@ -298,26 +315,42 @@ fn mnemonic_json_and_backup_restore_identity_and_language() {
     )
     .is_err());
 
-    let mut altered_identity: Value = serde_json::from_slice(&B64.decode(&backup).unwrap()).unwrap();
+    let mut altered_identity: Value =
+        serde_json::from_slice(&B64.decode(&backup).unwrap()).unwrap();
     altered_identity["fingerprint"] = B64.encode([8u8; 32]).into();
     let altered_identity = B64.encode(serde_json::to_vec(&altered_identity).unwrap());
     assert!(MajikKey::import_from_mnemonic_backup(
-        &altered_identity, MNEMONIC, NEW_PASSPHRASE, None, &Default::default()
-    ).is_err());
+        &altered_identity,
+        MNEMONIC,
+        NEW_PASSPHRASE,
+        None,
+        &Default::default()
+    )
+    .is_err());
 
     let mut unknown_kdf: Value = serde_json::from_slice(&B64.decode(&backup).unwrap()).unwrap();
     unknown_kdf["backupKdfVersion"] = 99.into();
     let unknown_kdf = B64.encode(serde_json::to_vec(&unknown_kdf).unwrap());
     assert!(MajikKey::import_from_mnemonic_backup(
-        &unknown_kdf, MNEMONIC, NEW_PASSPHRASE, None, &Default::default()
-    ).is_err());
+        &unknown_kdf,
+        MNEMONIC,
+        NEW_PASSPHRASE,
+        None,
+        &Default::default()
+    )
+    .is_err());
 
     let mut unknown_salt: Value = serde_json::from_slice(&B64.decode(&backup).unwrap()).unwrap();
     unknown_salt["backupSaltVersion"] = 99.into();
     let unknown_salt = B64.encode(serde_json::to_vec(&unknown_salt).unwrap());
     assert!(MajikKey::import_from_mnemonic_backup(
-        &unknown_salt, MNEMONIC, NEW_PASSPHRASE, None, &Default::default()
-    ).is_err());
+        &unknown_salt,
+        MNEMONIC,
+        NEW_PASSPHRASE,
+        None,
+        &Default::default()
+    )
+    .is_err());
 }
 
 #[test]
