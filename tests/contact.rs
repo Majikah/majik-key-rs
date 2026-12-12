@@ -116,9 +116,7 @@ fn contact_json_is_the_public_serialized_contact_and_round_trips() {
 
     // Public contact output must never contain private or encrypted account material.
     let text = json.to_string();
-    assert!(
-        !text.contains("secret") && !text.contains("private") && !text.contains("encrypted")
-    );
+    assert!(!text.contains("secret") && !text.contains("private") && !text.contains("encrypted"));
 
     let back = MajikContact::from_json(json.clone()).unwrap();
     assert_eq!(back.id(), k.id());
@@ -157,12 +155,8 @@ fn message_identity_is_built_from_the_contact() {
         public_key_base64: k.public_key_base64().to_owned(),
         ml_key: array_to_base64(&k.get_public_key(KeyId::MlKem768).unwrap()),
         majikah_registered: None,
-        ed_public_key_base64: Some(array_to_base64(
-            &k.get_public_key(KeyId::Ed25519).unwrap(),
-        )),
-        ml_dsa_public_key_base64: Some(array_to_base64(
-            &k.get_public_key(KeyId::MlDsa87).unwrap(),
-        )),
+        ed_public_key_base64: Some(array_to_base64(&k.get_public_key(KeyId::Ed25519).unwrap())),
+        ml_dsa_public_key_base64: Some(array_to_base64(&k.get_public_key(KeyId::MlDsa87).unwrap())),
     };
     let legacy_identity = MajikMessageIdentity::create(&user, &legacy_contact, None).unwrap();
     assert_eq!(legacy_identity.label(), "Legacy label");

@@ -147,7 +147,11 @@ impl MajikMessageIdentity {
         let label = opts
             .label
             .filter(|label| !label.is_empty())
-            .or_else(|| meta_label.map(str::to_owned).filter(|label| !label.is_empty()))
+            .or_else(|| {
+                meta_label
+                    .map(str::to_owned)
+                    .filter(|label| !label.is_empty())
+            })
             .unwrap_or_else(|| user.display_name.clone());
 
         Self::new(MajikMessageIdentityJson {
