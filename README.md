@@ -207,7 +207,7 @@ Or add it manually:
 
 ```toml
 [dependencies]
-majik-key = "1.2.0"
+majik-key = "1.4.0"
 ```
 
 The crate is a native Rust library and requires Rust 1.89 or newer (the declared MSRV):
