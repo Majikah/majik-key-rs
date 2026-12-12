@@ -9,7 +9,9 @@
 //!
 //! JSON and MJKKEY v1 account files produced here are interchangeable with the TypeScript
 //! implementation (camelCase fields, the same secret-key encodings, and the same KDF
-//! profiles), verified against shared cross-language vectors in `tests/`.
+//! profiles), verified against shared cross-language vectors in `tests/`. Majik Contact
+//! exports use the canonical V2 algorithm-indexed format and continue to read legacy V1
+//! contacts, matching `@majikah/majik-contact` 1.0.0.
 //!
 //! # Quick start
 //!
@@ -93,4 +95,8 @@ pub use crate::majik_key::*;
 
 /// The contact model used by [`MajikKey::to_contact`] (re-exported so callers share one version).
 pub use majik_contact;
-pub use majik_contact::{MajikContact, MajikContactMeta, SerializedMajikContact};
+pub use majik_contact::{
+    ContactExpectedSignerV2, ContactKeyId, ContactPublicKeyEntry, MajikContact, MajikContactCardV2,
+    MajikContactDataV2, MajikContactGroup, MajikContactMeta, SerializedContactPublicKeyEntry,
+    SerializedMajikContact, SerializedMajikContactV1, SerializedMajikContactV2,
+};

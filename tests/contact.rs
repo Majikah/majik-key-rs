@@ -35,6 +35,27 @@ fn to_contact_exposes_the_right_public_data() {
     );
     assert_eq!(c.meta.label.as_deref(), Some("Me"));
     assert!(!c.is_majikah_identity_checked());
+
+    let serialized = c.to_json().unwrap();
+    assert_eq!(serialized.schema_version, 2);
+    assert_eq!(serialized.public_key_base64, k.public_key_base64());
+    assert_eq!(
+        serialized.ml_key,
+        array_to_base64(&k.get_public_key(KeyId::MlKem768).unwrap())
+    );
+    assert_eq!(
+        serialized
+            .keys
+            .iter()
+            .map(|entry| entry.id.as_str())
+            .collect::<Vec<_>>(),
+        vec![
+            "classic:ed25519",
+            "classic:x25519",
+            "pq:ml-dsa-87",
+            "pq:ml-kem-768",
+        ]
+    );
 }
 
 #[test]
@@ -63,21 +84,56 @@ fn initial_meta_overrides_the_key_label_and_keeps_other_fields() {
 #[test]
 fn contact_json_is_the_public_serialized_contact_and_round_trips() {
     let k = key();
-    let json = serde_json::to_value(k.to_contact(None).unwrap().to_json()).unwrap();
+    let contact = k.to_contact(None).unwrap();
+    let serialized = contact.to_json().unwrap();
+    let json = serde_json::to_value(&serialized).unwrap();
+    assert_eq!(json["schemaVersion"], 2);
     assert_eq!(json["id"], k.id());
     assert_eq!(json["publicKeyBase64"], k.public_key_base64());
     assert_eq!(json["meta"]["label"], "Me");
+    assert!(json["keys"].is_array());
     assert!(json.get("mlKey").is_some() && json.get("edPublicKeyBase64").is_some());
-    // public data only
+
+    let keys = json["keys"].as_array().unwrap();
+    assert_eq!(keys.len(), 4);
+    assert_eq!(
+        keys.iter()
+            .map(|entry| entry["id"].as_str().unwrap())
+            .collect::<Vec<_>>(),
+        vec![
+            "classic:ed25519",
+            "classic:x25519",
+            "pq:ml-dsa-87",
+            "pq:ml-kem-768",
+        ]
+    );
+    assert_eq!(
+        keys.iter()
+            .find(|entry| entry["id"] == "pq:ml-kem-768")
+            .unwrap()["publicKey"],
+        json["mlKey"]
+    );
+
+    // Public contact output must never contain private or encrypted account material.
     let text = json.to_string();
     assert!(!text.contains("secret") && !text.contains("private") && !text.contains("encrypted"));
 
-    let back = MajikContact::from_json(serde_json::from_value(json).unwrap()).unwrap();
+    let back = MajikContact::from_json(json.clone()).unwrap();
     assert_eq!(back.id(), k.id());
     assert_eq!(
         back.public_key().raw,
         k.get_public_key(KeyId::X25519).unwrap()
     );
+    assert_eq!(back.to_json().unwrap(), serialized);
+
+    // Unversioned V1 contact records remain readable and are re-emitted as V2.
+    let mut v1 = json;
+    let v1_object = v1.as_object_mut().unwrap();
+    v1_object.remove("schemaVersion");
+    v1_object.remove("keys");
+    let migrated = MajikContact::from_json(v1).unwrap().to_json().unwrap();
+    assert_eq!(migrated.schema_version, 2);
+    assert_eq!(migrated.keys.len(), 4);
 }
 
 #[test]
@@ -87,6 +143,23 @@ fn message_identity_is_built_from_the_contact() {
         id: "u1".into(),
         display_name: "User".into(),
     };
+
+    // The V1 identity constructor remains available for existing integrations.
+    let legacy_contact = majik_key::SerializedMajikContact {
+        id: k.id().to_owned(),
+        fingerprint: k.fingerprint().to_owned(),
+        meta: Some(MajikContactMeta {
+            label: Some("Legacy label".into()),
+            ..Default::default()
+        }),
+        public_key_base64: k.public_key_base64().to_owned(),
+        ml_key: array_to_base64(&k.get_public_key(KeyId::MlKem768).unwrap()),
+        majikah_registered: None,
+        ed_public_key_base64: Some(array_to_base64(&k.get_public_key(KeyId::Ed25519).unwrap())),
+        ml_dsa_public_key_base64: Some(array_to_base64(&k.get_public_key(KeyId::MlDsa87).unwrap())),
+    };
+    let legacy_identity = MajikMessageIdentity::create(&user, &legacy_contact, None).unwrap();
+    assert_eq!(legacy_identity.label(), "Legacy label");
 
     let id = k.to_majik_message_identity(&user, None).unwrap();
     assert_eq!(id.id(), k.id());
