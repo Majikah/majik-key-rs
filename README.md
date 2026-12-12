@@ -2,7 +2,7 @@
 
 [![Developed by Zelijah](https://img.shields.io/badge/Developed%20by-Zelijah-red?logo=github&logoColor=white&style=for-the-badge)](https://thezelijah.world) ![GitHub Sponsors](https://img.shields.io/github/sponsors/jedlsf?style=for-the-badge&label=Sponsors&link=https%3A%2F%2Fgithub.com%2Fsponsors%2Fjedlsf)
 
-[![Crates.io](https://img.shields.io/crates/v/majik-key.svg?logo=rust&color=D34516)](https://crates.io/crates/majik-key) [![Documentation](https://docs.rs/majik-key/badge.svg)](https://docs.rs/majik-key) ![crates downloads](https://img.shields.io/crates/d/majik-key?logo=rust&color=D34516) [![License](https://img.shields.io/badge/License-Apache_2.0-D34516.svg)](https://opensource.org/licenses/Apache-2.0) ![Rust](https://img.shields.io/badge/Rust-Ready-D34516) 
+[![Crates.io](https://img.shields.io/crates/v/majik-key.svg?logo=rust&color=D34516)](https://crates.io/crates/majik-key) ![crates downloads](https://img.shields.io/crates/d/majik-key?logo=rust&color=D34516&label=Downloads) [![Socket Badge](https://badge.socket.dev/cargo/package/majik-key)](https://badge.socket.dev/cargo/package/majik-key) [![Documentation](https://docs.rs/majik-key/badge.svg)](https://docs.rs/majik-key) [![License](https://img.shields.io/badge/License-Apache_2.0-D34516.svg)](https://opensource.org/licenses/Apache-2.0) ![Rust](https://img.shields.io/badge/Rust-Ready-D34516) 
 
 [![Zenodo](https://img.shields.io/badge/Technical%20Whitepaper-Zenodo-1682D4?style=for-the-badge&logo=zenodo&logoColor=white)](https://doi.org/10.5281/zenodo.23208491) [![Majikah](https://img.shields.io/badge/Read%20the%20Article-Majikah-EA7F05?style=for-the-badge)](https://majikah.solutions/articles/majik-key-whitepaper)
 
@@ -38,6 +38,7 @@ The Rust crate intentionally mirrors the portable account model used by the Type
     - [Synchronous by design](#synchronous-by-design)
     - [Zeroized secret material](#zeroized-secret-material)
     - [Borrowed keypair handles](#borrowed-keypair-handles)
+    - [Standalone keypair portability](#standalone-keypair-portability)
   - [Backward compatibility \& recovery](#backward-compatibility--recovery)
   - [🚨 If anything ever goes wrong, re-import your seed phrase 🚨](#-if-anything-ever-goes-wrong-re-import-your-seed-phrase-)
   - [Security Architecture](#security-architecture)
@@ -62,6 +63,7 @@ The Rust crate intentionally mirrors the portable account model used by the Type
     - [Registry methods](#registry-methods)
     - [Serialization and integration](#serialization-and-integration)
     - [MJKKEY binary account files](#mjkkey-binary-account-files)
+    - [Portable mnemonic backup utilities](#portable-mnemonic-backup-utilities)
     - [Getters](#getters)
     - [Web3 methods](#web3-methods)
     - [Deprecated compatibility methods](#deprecated-compatibility-methods)
@@ -72,6 +74,7 @@ The Rust crate intentionally mirrors the portable account model used by the Type
     - [4. Scoped secret access with `with_auto_lock`](#4-scoped-secret-access-with-with_auto_lock)
     - [5. Verify a passphrase](#5-verify-a-passphrase)
     - [6. Add algorithms later](#6-add-algorithms-later)
+    - [Standalone keypair import/export](#standalone-keypair-importexport)
     - [7. Save and restore JSON](#7-save-and-restore-json)
     - [8. Mnemonic backup and recovery](#8-mnemonic-backup-and-recovery)
     - [9. Dangerous server-side secret injection](#9-dangerous-server-side-secret-injection)
@@ -91,6 +94,7 @@ The Rust crate intentionally mirrors the portable account model used by the Type
   - [License](#license)
   - [Author](#author)
   - [Contact](#contact)
+  - [Complete CLI account and keypair management](#complete-cli-account-and-keypair-management)
 
 ---
 
