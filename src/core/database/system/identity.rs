@@ -5,7 +5,7 @@
 //! crate yet, so a minimal stand-in lives here. `SerializedMajikContact` comes
 //! from the `majik-contact` crate.
 
-use majik_contact::SerializedMajikContact;
+use majik_contact::{SerializedMajikContact, SerializedMajikContactV2};
 use serde::{Deserialize, Serialize};
 
 use crate::core::crypto::crypto_provider::sha256;
@@ -127,10 +127,12 @@ impl MajikMessageIdentity {
         Ok(me)
     }
 
-    /// Create a new immutable identity from a user + serialized contact.
-    pub fn create(
+    fn create_from_contact_fields(
         user: &MajikUserRef,
-        account: &SerializedMajikContact,
+        account_id: &str,
+        public_key_base64: &str,
+        ml_key: &str,
+        meta_label: Option<&str>,
         options: Option<IdentityOptions>,
     ) -> MajikKeyResult<Self> {
         let errors = user.validate();
@@ -140,34 +142,59 @@ impl MajikMessageIdentity {
                 errors.join(", ")
             )));
         }
+
         let opts = options.unwrap_or_default();
         let label = opts
             .label
-            .filter(|l| !l.is_empty())
-            .or_else(|| {
-                account
-                    .meta
-                    .as_ref()
-                    .and_then(|meta| meta.label.clone())
-                    .filter(|label| !label.is_empty())
-            })
+            .filter(|label| !label.is_empty())
+            .or_else(|| meta_label.map(str::to_owned).filter(|label| !label.is_empty()))
             .unwrap_or_else(|| user.display_name.clone());
 
         Self::new(MajikMessageIdentityJson {
-            id: account.id.clone(),
+            id: account_id.to_owned(),
             user_id: user.id.clone(),
-            public_key: account.public_key_base64.clone(),
-            ml_key: account.ml_key.clone(),
-            phash: phash(
-                &user.id,
-                &account.public_key_base64,
-                &account.id,
-                &account.ml_key,
-            ),
+            public_key: public_key_base64.to_owned(),
+            ml_key: ml_key.to_owned(),
+            phash: phash(&user.id, public_key_base64, account_id, ml_key),
             label,
             timestamp: now_iso8601(),
             restricted: opts.restricted,
         })
+    }
+
+    /// Create a new immutable identity from a legacy V1 serialized contact.
+    ///
+    /// Retained for source compatibility with existing consumers. New integrations
+    /// should use [`MajikMessageIdentity::create_v2`].
+    pub fn create(
+        user: &MajikUserRef,
+        account: &SerializedMajikContact,
+        options: Option<IdentityOptions>,
+    ) -> MajikKeyResult<Self> {
+        Self::create_from_contact_fields(
+            user,
+            &account.id,
+            &account.public_key_base64,
+            &account.ml_key,
+            account.meta.as_ref().and_then(|meta| meta.label.as_deref()),
+            options,
+        )
+    }
+
+    /// Create a new immutable identity from a canonical Contact V2 serialized record.
+    pub fn create_v2(
+        user: &MajikUserRef,
+        account: &SerializedMajikContactV2,
+        options: Option<IdentityOptions>,
+    ) -> MajikKeyResult<Self> {
+        Self::create_from_contact_fields(
+            user,
+            &account.id,
+            &account.public_key_base64,
+            &account.ml_key,
+            account.meta.as_ref().and_then(|meta| meta.label.as_deref()),
+            options,
+        )
     }
 
     /// Account/contact identifier encoded into this identity.

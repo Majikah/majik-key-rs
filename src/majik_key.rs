@@ -68,7 +68,7 @@ use crate::core::web3::solana::solana::{
 };
 use crate::core::web3::solana::types::MajikKeySolanaNamespace;
 use crate::core::web3::types::MajikKeyWeb3Namespace;
-use majik_contact::{MajikContact, MajikContactData, MajikContactMeta};
+use majik_contact::{ContactPublicKeyEntry, MajikContact, MajikContactDataV2, MajikContactMeta};
 
 // ─── Public option / identity types ─────────────────────────────────────────
 
@@ -1499,38 +1499,56 @@ impl MajikKey {
         MajikKeyValidator::validate_mnemonic(mnemonic).is_ok()
     }
 
-    /// Converts the key into a [`MajikContact`] (public data only).
+    /// Converts the key into the canonical algorithm-indexed Majik Contact V2 model.
     ///
-    /// The contact's label defaults to the key's label; any field set in `initial_meta`
-    /// (including `label`) takes precedence, like `toContact(initialMeta)` in TS.
+    /// The account label is used by default; values supplied in `initial_meta`
+    /// (including `label`) take precedence, matching TypeScript `toContact()`.
+    /// X25519 and ML-KEM-768 are required. Ed25519 and ML-DSA-87 are included
+    /// when available, preserving the legacy contact projection for older accounts.
+    ///
+    /// The returned runtime contact can read both legacy V1 and versioned V2
+    /// serialized data. New serialization emits Contact V2.
     ///
     /// # Errors
-    /// [`MajikKeyError::KeyNotFound`] when the account has no ML-KEM-768 key, or a wrapped
-    /// contact validation error.
+    /// Returns an error when a required public key is absent or the contact
+    /// rejects its identity, metadata, or key entries.
     pub fn to_contact(
         &self,
         initial_meta: Option<MajikContactMeta>,
     ) -> MajikKeyResult<MajikContact> {
-        let b64 = |id| self.store.get_public_key(id).ok().map(array_to_base64);
-        let ml_key = b64(KeyId::MlKem768)
-            .ok_or_else(|| MajikKeyError::KeyNotFound(KeyId::MlKem768.to_string()))?;
+        let mut keys = vec![
+            ContactPublicKeyEntry {
+                id: KeyId::X25519.as_str().to_owned(),
+                public_key: self.get_public_key(KeyId::X25519)?,
+            },
+            ContactPublicKeyEntry {
+                id: KeyId::MlKem768.as_str().to_owned(),
+                public_key: self.get_public_key(KeyId::MlKem768)?,
+            },
+        ];
+
+        for id in [KeyId::Ed25519, KeyId::MlDsa87] {
+            if self.store.has(id) {
+                keys.push(ContactPublicKeyEntry {
+                    id: id.as_str().to_owned(),
+                    public_key: self.get_public_key(id)?,
+                });
+            }
+        }
 
         let mut meta = initial_meta.unwrap_or_default();
         if meta.label.is_none() {
             meta.label = Some(self.label.clone());
         }
 
-        MajikContact::new(MajikContactData {
+        MajikContact::new_v2(MajikContactDataV2 {
             id: self.id.clone(),
-            public_key: majik_contact::X25519RawKey::new(self.public_key.raw.to_vec()),
             fingerprint: self.fingerprint.clone(),
-            ml_key,
+            keys,
             meta: Some(meta),
             majikah_registered: None,
-            ed_public_key_base64: b64(KeyId::Ed25519),
-            ml_dsa_public_key_base64: b64(KeyId::MlDsa87),
         })
-        .map_err(|e| MajikKeyError::with_cause("Failed to build MajikContact", e))
+        .map_err(|e| MajikKeyError::with_cause("Failed to build MajikContact V2", e))
     }
 
     /// Build the legacy in-memory identity bundle for an unlocked account.
@@ -1607,14 +1625,11 @@ impl MajikKey {
         user: &MajikUserRef,
         options: Option<IdentityOptions>,
     ) -> MajikKeyResult<MajikMessageIdentity> {
-        let errors = user.validate();
-        if !errors.is_empty() {
-            return Err(MajikKeyError::msg(format!(
-                "Invalid MajikUser: {}",
-                errors.join(", ")
-            )));
-        }
-        MajikMessageIdentity::create(user, &self.to_contact(None)?.to_json(), options)
+        let contact = self.to_contact(None)?;
+        let serialized = contact
+            .to_json()
+            .map_err(|e| MajikKeyError::with_cause("Failed to serialize MajikContact V2", e))?;
+        MajikMessageIdentity::create_v2(user, &serialized, options)
     }
 
     // ── BACKUP ───────────────────────────────────────────────────────────────

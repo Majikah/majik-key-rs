@@ -783,7 +783,7 @@ The following is the public API exposed by the `MajikKey` implementation. Rust c
 | `to_json_string(pretty)`                   | Serialize the safe JSON representation to text.                                                                                    |
 | `to_dangerous_json()`                      | Export all raw stored private key material. **Never use for ordinary persistence.**                                                |
 | `to_mnemonic_json(mnemonic, passphrase)`   | Create a plaintext mnemonic transport structure. Requires unlocked account.                                                        |
-| `to_contact(label_override)`               | Export public identity/contact data.                                                                                               |
+| `to_contact(initial_meta)`                 | Export a Contact V2 public identity with algorithm-indexed keys; V1 input remains readable by the Contact runtime.                  |
 | `to_key_identity()`                        | Export the unlocked in-memory identity bundle.                                                                                     |
 | `to_serialized_identity()`                 | Export an unlocked serialized identity bundle containing the encrypted X25519 secret representation.                               |
 | `to_majik_message_identity(user, options)` | Format the key for Majik Message integration.                                                                                      |

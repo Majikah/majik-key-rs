@@ -210,7 +210,7 @@ So you can generate a key with `npx @majikah/majik-key` on one machine and manag
 | PNG backups             | `backup -f png`, `import x.png` (optional pkgs)  | **Not yet.** The MajikByte PNG container has no Rust port. `backup` offers `json` and `zip`; `import` reads `.json` and `.zip`. |
 | ZIP contents            | PNG + JSON + README                              | JSON + README. TypeScript-made ZIPs still import fine (the JSON entry is used).            |
 | Falcon keys             | `falcon-512`, `falcon-1024` (experimental)       | Not implemented in the Rust library yet. `keys --supported` lists 23 algorithms, not 25.   |
-| `export --contact` JSON | TypeScript contact format                        | The Rust crate's own `MajikContactData` shape. **Not interchangeable** with the TypeScript contact file. |
+| `export --contact` JSON | Versioned Contact V2 (`schemaVersion: 2`)         | Same V2 schema, canonical algorithm-indexed keys, and compatibility aliases. Interchangeable with TypeScript Contact 1.0.0. |
 | `--json` position       | After the command                                | Anywhere (`majik-key --json info k.json` and `majik-key info k.json --json` both work).    |
 | Usage errors            | Exit `2`                                         | Exit `2` (same)                                                                            |
 | Windows                 | Works                                            | Builds with a different prompt backend; **not yet tested on Windows**.                     |

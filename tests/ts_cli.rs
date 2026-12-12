@@ -259,6 +259,36 @@ fn info_keys_and_verify() {
 }
 
 #[test]
+fn contact_export_uses_the_shared_contact_v2_wire_format() {
+    let sb = Sandbox::new();
+    let (key, _) = generate(&sb, "k");
+    let key_path = key.display().to_string();
+    let contact_path = sb.str("contact.json");
+
+    let result = run(
+        &["export", &key_path, "--contact", "-o", &contact_path],
+        &[],
+    );
+    assert_eq!(code(&result), 0, "{}", err(&result));
+
+    let contact = read_json(Path::new(&contact_path));
+    assert_eq!(contact["schemaVersion"], 2);
+    assert_eq!(contact["keys"].as_array().unwrap().len(), 4);
+    assert!(contact["publicKeyBase64"].as_str().is_some());
+    assert!(contact["mlKey"].as_str().is_some());
+    assert!(contact["edPublicKeyBase64"].as_str().is_some());
+    assert!(contact["mlDsaPublicKeyBase64"].as_str().is_some());
+
+    let serialized = contact.to_string();
+    assert!(
+        !serialized.contains("secret")
+            && !serialized.contains("private")
+            && !serialized.contains("encrypted"),
+        "contact export must contain public data only"
+    );
+}
+
+#[test]
 fn keys_supported_lists_algorithms_without_a_file() {
     let o = run(&["keys", "--supported", "--json"], &[]);
     assert_eq!(code(&o), 0);

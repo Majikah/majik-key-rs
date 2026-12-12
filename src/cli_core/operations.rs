@@ -820,13 +820,17 @@ pub fn run_export(args: &ExportArgs, json: bool) -> CliOutcome<CliResult> {
         }
 
         let (value, default_name, kind): (Value, String, &str) = if args.contact {
+            let contact = key.to_contact(None)?;
+            let serialized = contact.to_json().map_err(|e| {
+                crate::MajikKeyError::with_cause("Failed to serialize MajikContact V2", e)
+            })?;
             (
-                to_value(&key.to_contact(None)?.to_json())?,
+                to_value(&serialized)?,
                 format!(
                     "majik-contact-{}.json",
                     short_fingerprint(key.fingerprint(), 8)
                 ),
-                "public contact JSON",
+                "public contact JSON (V2)",
             )
         } else {
             if args.format.dangerous {
