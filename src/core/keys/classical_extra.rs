@@ -7,7 +7,7 @@
 //! crate found during the port uses a non-commercial-only license.
 
 use num_bigint_dig::BigUint;
-use zeroize::{Zeroize, Zeroizing};
+use zeroize::Zeroizing;
 
 use crate::core::error::{MajikKeyError, MajikKeyResult};
 use crate::core::keys::hkdf_recipe::derive_seed_hkdf_with_info;
