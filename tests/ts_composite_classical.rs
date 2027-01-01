@@ -258,6 +258,7 @@ fn all_new_algorithms_match_typescript_1_6_0_keypair_vectors() {
             .unwrap_or_else(|_| panic!("unknown TypeScript vector KeyId {raw_id}"));
         let pair = derive_key(id, &seed)
             .unwrap_or_else(|error| panic!("Rust derivation failed for {label}: {error}"));
+        assert_keypair_imports(id, &pair.public_key, &pair.secret_key[..]);
 
         assert_eq!(
             pair.public_key.len(),
