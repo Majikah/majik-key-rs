@@ -96,23 +96,141 @@ fn falcon_is_declared_unimplemented_but_known() {
 }
 
 #[test]
-fn registry_order_and_ids_match_ts() {
-    let ts_ids: Vec<&str> = v()["ids"].as_array().unwrap().iter().map(s).collect();
-    let rs: Vec<String> = enableable_key_ids()
-        .iter()
-        .filter(|i| algorithm(**i).kind == KeyKind::Stored)
-        .map(|i| i.to_string())
-        .collect();
-    // TS also lists the two Falcon ids as enableable; Rust deliberately doesn't.
-    let ts_wo_falcon: Vec<&str> = ts_ids
-        .iter()
-        .copied()
-        .filter(|i| !FALCON.contains(i))
-        .collect();
-    assert_eq!(rs, ts_wo_falcon);
-    assert_eq!(KeyId::ALL.len(), 31);
+fn registry_order_and_enablement_match_typescript_1_6() {
+    // Permanent identifiers in the TypeScript 1.6.0 canonical registry order.
+    const TS_16_ALL_IDS: [&str; 46] = [
+        "classic:x25519",
+        "classic:ed25519",
+        "classic:ed448",
+        "classic:x448",
+        "classic:ecdsa-p256",
+        "classic:ecdsa-p384",
+        "classic:ecdsa-p521",
+        "classic:ecdsa-secp256k1",
+        "classic:ecdsa-brainpool-p256r1",
+        "classic:ecdsa-brainpool-p384r1",
+        "classic:ecdsa-brainpool-p512r1",
+        "classic:rsa-2048",
+        "classic:rsa-3072",
+        "classic:rsa-4096",
+        "pq:ml-kem-512",
+        "pq:ml-kem-768",
+        "pq:ml-kem-1024",
+        "pq:hqc-128",
+        "pq:hqc-192",
+        "pq:hqc-256",
+        "pq:ml-dsa-44",
+        "pq:composite-ml-dsa-44-ed25519",
+        "pq:ml-dsa-65",
+        "pq:composite-ml-dsa-65-ed25519",
+        "pq:composite-ml-dsa-65-ecdsa-p256",
+        "pq:ml-dsa-87",
+        "pq:slh-dsa-sha2-128s",
+        "pq:slh-dsa-sha2-128f",
+        "pq:slh-dsa-sha2-192s",
+        "pq:slh-dsa-sha2-192f",
+        "pq:slh-dsa-sha2-256s",
+        "pq:slh-dsa-sha2-256f",
+        "pq:slh-dsa-shake-128s",
+        "pq:slh-dsa-shake-128f",
+        "pq:slh-dsa-shake-192s",
+        "pq:slh-dsa-shake-192f",
+        "pq:slh-dsa-shake-256s",
+        "pq:slh-dsa-shake-256f",
+        "pq:falcon-512",
+        "pq:falcon-1024",
+        "pq:fn-dsa-512",
+        "pq:fn-dsa-1024",
+        "pq:lms",
+        "web3:btc",
+        "web3:eth",
+        "web3:sol",
+    ];
+    const TS_16_ENABLEABLE_STORED_IDS: [&str; 39] = [
+        "classic:x25519",
+        "classic:ed25519",
+        "classic:ed448",
+        "classic:x448",
+        "classic:ecdsa-p256",
+        "classic:ecdsa-p384",
+        "classic:ecdsa-p521",
+        "classic:ecdsa-secp256k1",
+        "classic:ecdsa-brainpool-p256r1",
+        "classic:ecdsa-brainpool-p384r1",
+        "classic:ecdsa-brainpool-p512r1",
+        "classic:rsa-2048",
+        "classic:rsa-3072",
+        "classic:rsa-4096",
+        "pq:ml-kem-512",
+        "pq:ml-kem-768",
+        "pq:ml-kem-1024",
+        "pq:ml-dsa-44",
+        "pq:composite-ml-dsa-44-ed25519",
+        "pq:ml-dsa-65",
+        "pq:composite-ml-dsa-65-ed25519",
+        "pq:composite-ml-dsa-65-ecdsa-p256",
+        "pq:ml-dsa-87",
+        "pq:slh-dsa-sha2-128s",
+        "pq:slh-dsa-sha2-128f",
+        "pq:slh-dsa-sha2-192s",
+        "pq:slh-dsa-sha2-192f",
+        "pq:slh-dsa-sha2-256s",
+        "pq:slh-dsa-sha2-256f",
+        "pq:slh-dsa-shake-128s",
+        "pq:slh-dsa-shake-128f",
+        "pq:slh-dsa-shake-192s",
+        "pq:slh-dsa-shake-192f",
+        "pq:slh-dsa-shake-256s",
+        "pq:slh-dsa-shake-256f",
+        "pq:falcon-512",
+        "pq:falcon-1024",
+        "web3:btc",
+        "web3:eth",
+    ];
+    // The Rust port exposes these permanent IDs but deliberately has no
+    // TypeScript-compatible implementation/validator for them yet.
+    const RUST_NOT_YET_IMPLEMENTED: [&str; 14] = [
+        "classic:ed448",
+        "classic:x448",
+        "classic:ecdsa-p256",
+        "classic:ecdsa-p384",
+        "classic:ecdsa-p521",
+        "classic:ecdsa-brainpool-p256r1",
+        "classic:ecdsa-brainpool-p384r1",
+        "classic:ecdsa-brainpool-p512r1",
+        "classic:rsa-2048",
+        "classic:rsa-3072",
+        "classic:rsa-4096",
+        "pq:composite-ml-dsa-65-ecdsa-p256",
+        "pq:falcon-512",
+        "pq:falcon-1024",
+    ];
+
+    let all_ids: Vec<&str> = KeyId::ALL.iter().map(|id| id.as_str()).collect();
+    assert_eq!(all_ids, TS_16_ALL_IDS);
     for id in KeyId::ALL {
         assert_eq!(KeyId::parse(id.as_str()), Some(*id));
+        // Every recognized ID must have exactly one registry definition.
+        assert_eq!(algorithm(*id).id, *id);
+    }
+
+    let rust_enabled: Vec<String> = enableable_key_ids()
+        .iter()
+        .filter(|id| algorithm(**id).kind == KeyKind::Stored)
+        .map(ToString::to_string)
+        .collect();
+    let expected_rust_enabled: Vec<String> = TS_16_ENABLEABLE_STORED_IDS
+        .iter()
+        .copied()
+        .filter(|id| !RUST_NOT_YET_IMPLEMENTED.contains(id))
+        .map(str::to_string)
+        .collect();
+    assert_eq!(rust_enabled, expected_rust_enabled);
+
+    // The large byte-vector file still contains the 1.4.0 baseline set. Every
+    // baseline ID must remain part of the TypeScript 1.6.0 enabled registry.
+    for id in v()["ids"].as_array().unwrap().iter().map(s) {
+        assert!(TS_16_ENABLEABLE_STORED_IDS.contains(&id));
     }
 }
 
