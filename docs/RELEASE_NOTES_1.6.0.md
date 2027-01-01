@@ -26,4 +26,4 @@
 
 ## Remaining cross-language release gates
 
-Before the release is published, complete and verify TypeScript-generated MJKC v1 byte-for-byte fixtures and account JSON/MJKKEY v1 compatibility fixtures in both directions for accounts containing the new classical and native composite entries. Review the final package contents, CI evidence, CLI behavior, and release permissions. See UPGRADE_PLAN_1.4.0_TO_1.6.0.md for the tracked acceptance gates.
+The MJKC v1 public/private wire encodings now have a pinned TypeScript-reference golden vector in `tests/fixtures/ts-mjkc-v1.json`; it verifies the encoder contract with synthetic component octets. Before publishing the crate, complete and verify TypeScript↔Rust account JSON and MJKKEY v1 compatibility fixtures in both directions for accounts containing the new classical and native composite entries. Review final package contents, CI evidence, CLI behavior, and release permissions. See UPGRADE_PLAN_1.4.0_TO_1.6.0.md for the tracked acceptance gates.
