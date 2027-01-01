@@ -593,3 +593,43 @@ pub(crate) fn derive_rsa_keypair(
     let seed = Zeroizing::new(derive_seed_hkdf_with_info(seed64, &info, 32)?);
     derive_deterministic_rsa_keypair(&seed, bits)
 }
+
+
+#[cfg(test)]
+mod tests {
+    use base64::engine::general_purpose::STANDARD;
+    use base64::Engine as _;
+    use serde_json::Value;
+
+    use super::*;
+
+    fn extract_pkcs1_private_key(pkcs8: &[u8]) -> Vec<u8> {
+        let (sequence, end) = read_der_element(pkcs8, 0, 0x30, pkcs8.len()).unwrap();
+        assert_eq!(end, pkcs8.len());
+        let (_, version_end) = read_der_element(sequence, 0, 0x02, sequence.len()).unwrap();
+        let (_, algorithm_end) =
+            read_der_element(sequence, version_end, 0x30, sequence.len()).unwrap();
+        let (private_key, octet_end) =
+            read_der_element(sequence, algorithm_end, 0x04, sequence.len()).unwrap();
+        assert_eq!(octet_end, sequence.len());
+        private_key.to_vec()
+    }
+
+    #[test]
+    fn c2sp_rsa_2048_matches_typescript_pkcs8_known_answer_vector() {
+        let fixture: Value = serde_json::from_str(include_str!(
+            "../../../tests/fixtures/classical-rsa-c2sp.vectors.json"
+        ))
+        .unwrap();
+        let seed = STANDARD.decode(fixture["seed"].as_str().unwrap()).unwrap();
+        let pkcs8 = STANDARD
+            .decode(fixture["privateKeyPkcs8"].as_str().unwrap())
+            .unwrap();
+        let expected_pkcs1 = extract_pkcs1_private_key(&pkcs8);
+
+        let (public, private) = derive_deterministic_rsa_keypair(&seed, 2048).unwrap();
+        assert_eq!(private.as_slice(), expected_pkcs1.as_slice());
+        assert!(validate_rsa_public_key(&public, 2048));
+        assert!(validate_rsa_keypair(&public, &private, 2048));
+    }
+}
