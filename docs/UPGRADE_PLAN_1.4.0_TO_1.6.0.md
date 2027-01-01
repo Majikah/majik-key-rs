@@ -205,8 +205,6 @@ Source and documentation preparation is implemented in PR #12. Publishing remain
 
 ## 6. Test and release gates
 
-## 6. Test and release gates
-
 The existing Rust workflow already runs these checks. All must pass on the final PR head:
 
 ```bash
@@ -248,4 +246,4 @@ Those belong in their respective protocol / signature / X.509 layers and require
 
 ## 8. Completion rule
 
-Keep PR #12 in draft until the implementation and all mandatory code/CI gates for Phases D–F pass on the final head. Do not claim full cross-language 1.6.0 completion while the TypeScript-generated MJKC golden vector and two-way account JSON/MJKKEY fixtures remain unchecked. These are release gates, not documentation-only follow-ups. The source tree may be prepared at version 1.6.0, but the crate must not be published until the release gates are complete and independently reviewed.
+Keep PR #12 in draft until the implementation and all mandatory code/CI gates for Phases D–F pass on the final head. Do not claim full account-container interoperability while the two-way TypeScript↔Rust account JSON/MJKKEY v1 fixtures remain unchecked. The source-derived MJKC byte vector pins the framing and length-prefix contract, but it is not a substitute for exercising the TypeScript runtime or the account formats. The source tree may be prepared at version 1.6.0, but the crate must not be published until the release gates are complete and independently reviewed.
