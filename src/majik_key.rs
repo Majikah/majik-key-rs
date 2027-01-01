@@ -35,8 +35,8 @@ use crate::core::database::system::identity::{
     IdentityOptions, MajikMessageIdentity, MajikUserRef,
 };
 use crate::core::error::{MajikKeyError, MajikKeyResult};
-use crate::core::keys::key_id::{KeyFamily, KeyId, CORE_KEYS};
 use crate::core::keys::composite_keypair::{CompositeKeyComponent, MajikCompositeKeypair};
+use crate::core::keys::key_id::{KeyFamily, KeyId, CORE_KEYS};
 use crate::core::keys::key_impls::derive_keys;
 use crate::core::keys::key_store::{KeySlot, KeyStore, LegacyKeyJson, VaultKeys};
 use crate::core::keys::keypair_handle::MajikKeypairInput;
