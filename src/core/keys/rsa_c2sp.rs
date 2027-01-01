@@ -150,7 +150,7 @@ fn probable_prime(candidate: &BigUint, rounds: usize) -> MajikKeyResult<bool> {
         powers_of_two += 1;
     }
 
-    let candidate_bits = candidate.bits() as usize;
+    let candidate_bits = candidate.bits();
     for _ in 0..rounds {
         let base = random_miller_rabin_base(candidate_bits, &candidate_minus_one)?;
         let mut value = base.modpow(&odd_part, candidate);
@@ -216,7 +216,7 @@ fn validate_generated_rsa(components: &RsaPrivateComponents, bits: usize) -> boo
     let lambda = (&prime1_minus_one / &common) * &prime2_minus_one;
     let expected_difference = BigUint::one() << (bits / 2 - 100);
 
-    components.modulus.bits() as usize == bits
+    components.modulus.bits() == bits
         && components.public_exponent == BigUint::from(RSA_PUBLIC_EXPONENT)
         && &*components.prime1 * &*components.prime2 == components.modulus
         && (&components.public_exponent * &*components.private_exponent) % &lambda == BigUint::one()
@@ -393,12 +393,12 @@ pub(crate) fn derive_deterministic_rsa_keypair(
     ))
 }
 
-fn read_der_element<'a>(
-    bytes: &'a [u8],
+fn read_der_element(
+    bytes: &[u8],
     offset: usize,
     expected_tag: u8,
     limit: usize,
-) -> MajikKeyResult<(&'a [u8], usize)> {
+) -> MajikKeyResult<(&[u8], usize)> {
     if offset >= limit || offset + 2 > limit || bytes[offset] != expected_tag {
         return Err(MajikKeyError::msg(
             "Unexpected DER tag or truncated RSA value",
@@ -508,7 +508,7 @@ pub(crate) fn validate_rsa_public_key(bytes: &[u8], expected_bits: usize) -> boo
     };
     let modulus = &values[0];
     let exponent = &values[1];
-    modulus.bits() as usize == expected_bits
+    modulus.bits() == expected_bits
         && exponent == &BigUint::from(RSA_PUBLIC_EXPONENT)
         && (modulus % BigUint::from(2u8)) == BigUint::one()
 }
@@ -532,10 +532,10 @@ pub(crate) fn validate_rsa_keypair(
     let modulus = &components.modulus;
     let exponent = &components.public_exponent;
     let half_bits = expected_bits / 2;
-    if modulus.bits() as usize != expected_bits
+    if modulus.bits() != expected_bits
         || exponent != &BigUint::from(RSA_PUBLIC_EXPONENT)
-        || components.prime1.bits() as usize != half_bits
-        || components.prime2.bits() as usize != half_bits
+        || components.prime1.bits() != half_bits
+        || components.prime2.bits() != half_bits
         || &*components.prime1 * &*components.prime2 != *modulus
         || *components.private_exponent <= (BigUint::one() << half_bits)
         || absolute_difference(&components.prime1, &components.prime2)
@@ -557,8 +557,8 @@ pub(crate) fn validate_rsa_keypair(
         return false;
     }
 
-    if probable_prime(&components.prime1, 64).unwrap_or(false) == false
-        || probable_prime(&components.prime2, 64).unwrap_or(false) == false
+    if !probable_prime(&components.prime1, 64).unwrap_or(false)
+        || !probable_prime(&components.prime2, 64).unwrap_or(false)
     {
         return false;
     }
