@@ -300,7 +300,7 @@ mod tests {
         );
     }
 
-    fn read_der<'a>(bytes: &'a [u8], offset: usize, tag: u8) -> (&'a [u8], usize) {
+    fn read_der(bytes: &[u8], offset: usize, tag: u8) -> (&[u8], usize) {
         assert!(offset + 2 <= bytes.len());
         assert_eq!(bytes[offset], tag);
         let mut cursor = offset + 1;
