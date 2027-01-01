@@ -57,7 +57,10 @@ fn registry_knows_all_type_script_1_6_0_classical_and_composite_ids() {
         KeyId::Rsa4096,
         KeyId::CompositeMlDsa65EcdsaP256,
     ] {
-        assert!(!algorithm(id).implemented, "{id} must remain disabled until implemented");
+        assert!(
+            !algorithm(id).implemented,
+            "{id} must remain disabled until implemented"
+        );
         assert!(!enableable_key_ids().contains(&id));
     }
 }
@@ -70,9 +73,18 @@ fn composite_ml_dsa44_ed25519_is_an_independent_registered_pair() {
 
     assert_eq!(composite.public_key.len(), 1344);
     assert_eq!(composite.secret_key.len(), 64);
-    assert_eq!(composite.public_key[..1312].len(), standalone_ml.public_key.len());
-    assert_ne!(&composite.public_key[..1312], standalone_ml.public_key.as_slice());
-    assert_ne!(&composite.public_key[1312..], standalone_ed.public_key.as_slice());
+    assert_eq!(
+        composite.public_key[..1312].len(),
+        standalone_ml.public_key.len()
+    );
+    assert_ne!(
+        &composite.public_key[..1312],
+        standalone_ml.public_key.as_slice()
+    );
+    assert_ne!(
+        &composite.public_key[1312..],
+        standalone_ed.public_key.as_slice()
+    );
     assert_ne!(&composite.secret_key[32..], &standalone_ed.secret_key[..32]);
 
     assert_keypair_imports(
@@ -90,8 +102,14 @@ fn composite_ml_dsa65_ed25519_is_an_independent_registered_pair() {
 
     assert_eq!(composite.public_key.len(), 1984);
     assert_eq!(composite.secret_key.len(), 64);
-    assert_ne!(&composite.public_key[..1952], standalone_ml.public_key.as_slice());
-    assert_ne!(&composite.public_key[1952..], standalone_ed.public_key.as_slice());
+    assert_ne!(
+        &composite.public_key[..1952],
+        standalone_ml.public_key.as_slice()
+    );
+    assert_ne!(
+        &composite.public_key[1952..],
+        standalone_ed.public_key.as_slice()
+    );
     assert_ne!(&composite.secret_key[32..], &standalone_ed.secret_key[..32]);
 
     assert_keypair_imports(
