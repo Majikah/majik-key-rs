@@ -425,4 +425,50 @@ mod tests {
         ]);
         assert!(oversized.is_err());
     }
+
+    #[test]
+    fn matches_the_typescript_1_6_mjkc_v1_reference_fixture() {
+        let fixture: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../tests/fixtures/ts-mjkc-v1.json"
+        ))
+        .expect("valid TypeScript MJKC v1 fixture");
+
+        let mut bundle = MajikCompositeKeypair::from_components(vec![
+            component(
+                KeyId::Ed25519,
+                &[0x00, 0x01, 0x7f, 0xff],
+                &[0xa0, 0xa1, 0xa2],
+            ),
+            component(
+                KeyId::MlKem512,
+                &[0x10, 0x20, 0x30],
+                &[0xf0, 0xf1, 0xf2, 0xf3],
+            ),
+        ])
+        .expect("valid synthetic reference components");
+
+        assert_eq!(bundle.id(), fixture["id"].as_str().expect("fixture id"));
+        assert_eq!(bundle.algorithms(), &[KeyId::Ed25519, KeyId::MlKem512]);
+        assert_eq!(
+            bundle.purposes(),
+            &[KeyPurpose::Signature, KeyPurpose::Kem]
+        );
+        assert_eq!(bundle.purpose(), CompositeKeyPurpose::Mixed);
+
+        let public = bundle.public().expect("MJKC public encoding");
+        assert_eq!(
+            hex::encode(public),
+            fixture["public"].as_str().expect("fixture public bytes")
+        );
+
+        let mut private = bundle.private().expect("MJKC private encoding");
+        assert_eq!(
+            hex::encode(private.as_slice()),
+            fixture["private"].as_str().expect("fixture private bytes")
+        );
+        private.zeroize();
+
+        bundle.destroy();
+        assert!(bundle.is_destroyed());
+    }
 }
