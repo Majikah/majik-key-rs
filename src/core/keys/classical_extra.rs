@@ -113,6 +113,26 @@ pub(crate) fn derive_brainpool_p384(
     Ok((public, scalar))
 }
 
+
+
+/// Derive BrainpoolP512r1 using Noble's deterministic seeded scalar mapping.
+pub(crate) fn derive_brainpool_p512(
+    seed64: &[u8],
+) -> MajikKeyResult<(Vec<u8>, Zeroizing<Vec<u8>>)> {
+    let seed = noble_seed(seed64, KeyId::EcdsaBrainpoolP512r1, 96)?;
+    let scalar = noble_brainpool_scalar(
+        &seed,
+        "aadd9db8dbe9c48b3fd4e6ae33c9fc07cb308db3b3c9d20ed6639cca70330870553e5c414ca92619418661197fac10471db1d381085ddaddb58796829ca90069",
+        64,
+    )?;
+    let secret = confium_bp512::SecretKey::from_slice(&scalar)
+        .map_err(|_| MajikKeyError::crypto("Invalid Brainpool P-512 scalar"))?;
+    use confium_bp512::elliptic_curve::sec1::ToSec1Point;
+    let public = secret.public_key().to_sec1_point(false).as_bytes().to_vec();
+    Ok((public, scalar))
+}
+
+
 /// Check the Ed448 public key associated with a stored 57-byte seed.
 pub(crate) fn validate_ed448_pair(public: &[u8], private: &[u8]) -> bool {
     if public.len() != 57 || private.len() != 57 {
@@ -162,6 +182,20 @@ pub(crate) fn validate_brainpool_p384(public: &[u8], private: &[u8]) -> bool {
         return false;
     };
     use bp384::elliptic_curve::sec1::ToSec1Point;
+    equal_bytes(public, secret.public_key().to_sec1_point(false).as_bytes())
+}
+
+
+
+/// Check the Brainpool P-512 public/private relationship.
+pub(crate) fn validate_brainpool_p512(public: &[u8], private: &[u8]) -> bool {
+    if public.len() != 129 || private.len() != 64 {
+        return false;
+    }
+    let Ok(secret) = confium_bp512::SecretKey::from_slice(private) else {
+        return false;
+    };
+    use confium_bp512::elliptic_curve::sec1::ToSec1Point;
     equal_bytes(public, secret.public_key().to_sec1_point(false).as_bytes())
 }
 
