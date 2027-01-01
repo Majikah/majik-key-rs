@@ -59,7 +59,7 @@ mod field {
     primefield::monty_field_arithmetic! {
         name: FieldElement,
         params: FieldParams,
-        uint: U512
+        uint: U512,
     }
 
     impl BatchInvert for FieldElement {}
@@ -95,13 +95,13 @@ mod scalar {
     primefield::monty_field_arithmetic! {
         name: Scalar,
         params: ScalarParams,
-        uint: U512
+        uint: U512,
     }
 
     primefield::monty_field_reduce! {
         name: Scalar,
         params: ScalarParams,
-        uint: U512
+        uint: U512,
     }
 
     elliptic_curve::scalar_impls!(BrainpoolP512r1, Scalar);
