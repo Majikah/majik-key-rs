@@ -228,7 +228,7 @@ Additional release checks:
 - [x] New TypeScript 1.6.0 keypair public/private digests and exact lengths match for all twelve classical IDs and all three native composite profiles.
 - [x] Pin a TypeScript 1.6.0 `encodeBundle()` reference vector for MJKC v1 and compare Rust public/private encodings byte-for-byte using synthetic component octets. This verifies the container wire contract, not cryptographic key material.
 - [ ] TypeScript-generated account JSON and MJKKEY v1 fixture imports in Rust, and Rust-generated account JSON/MJKKEY v1 imports in TypeScript 1.6.0.
-- [ ] The CLI can enumerate and select newly implemented registry entries without enabling reserved / unsupported entries.
+- [x] CLI `keys --supported --json` lists all 15 newly implemented classical/native-composite profiles and excludes unimplemented Falcon and reserved FN-DSA; existing CLI generation/import tests exercise selecting `pq:ml-kem-512` by alias.
 - [x] Public rustdoc builds without broken links on the current implementation head.
 - [x] `Cargo.toml`, `Cargo.lock`, README install examples, and release notes consistently identify 1.6.0.
 - [ ] Final PR #12 head passes stable fmt, strict Clippy, the full locked test suite, rustdoc, and Rust 1.89 MSRV tests.
