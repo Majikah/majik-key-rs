@@ -1,0 +1,39 @@
+name: Rust crate package audit
+
+on:
+  pull_request:
+    branches:
+      - master
+    paths:
+      - ".github/workflows/rust-package-audit.yml"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "README.md"
+      - "src/**"
+      - "tests/**"
+      - "docs/**"
+      - "CRYPTO_AGILITY.md"
+
+permissions:
+  contents: read
+
+jobs:
+  package-audit:
+    if: github.head_ref == 'feat/rust-1.6.0-finalize-d-f'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+      - name: Install stable Rust
+        uses: dtolnay/rust-toolchain@stable
+      - name: Audit crate archive contents
+        run: |
+          cargo package --list --locked | tee package-files.txt
+          ! grep -E '(^|/)(AGENTS\.md|CONTRIBUTING\.md|SECURITY\.md|FUNDING\.yaml|UPGRADE_PLAN_.*\.md|rust_interop_export\.rs)$' package-files.txt
+      - name: Upload package file list
+        uses: actions/upload-artifact@v4
+        with:
+          name: majik-key-rust-1.6.0-package-list
+          path: package-files.txt
+          if-no-files-found: error
+          retention-days: 3
