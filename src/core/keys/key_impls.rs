@@ -308,8 +308,8 @@ fn derive_composite_ml_dsa_65_ecdsa_p256(seed64: &[u8]) -> MajikKeyResult<Derive
 
     let p256_secret = p256::SecretKey::from_slice(scalar.as_slice())
         .map_err(|_| MajikKeyError::crypto("Derived composite P-256 scalar is invalid"))?;
-    use p256::elliptic_curve::sec1::ToEncodedPoint;
-    let classical_public = p256_secret.public_key().to_encoded_point(false);
+    use p256::elliptic_curve::sec1::ToSec1Point;
+    let classical_public = p256_secret.public_key().to_sec1_point(false);
 
     let (ml_public, ml_secret) = fips204::ml_dsa_65::KG::keygen_from_seed(&ml_seed_array);
     let _ml_secret = Zeroizing::new(ml_secret.into_bytes());
