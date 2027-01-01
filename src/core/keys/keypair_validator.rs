@@ -10,6 +10,7 @@
 
 use curve25519_dalek::montgomery::MontgomeryPoint;
 use ed25519_dalek::SigningKey as EdSigningKey;
+use fips204::traits::KeyGen as DsaKeyGen;
 use fips204::traits::{SerDes as DsaSerDes, Signer as DsaSigner, Verifier as DsaVerifier};
 use fips205::traits::{SerDes as SlhSerDes, Signer as SlhSigner, Verifier as SlhVerifier};
 use k256::ecdsa::SigningKey as Secp256k1SigningKey;
@@ -78,6 +79,56 @@ fn validate_secp256k1(public: &[u8], private: &[u8]) -> bool {
         return false;
     };
     let derived = signing.verifying_key().to_sec1_point(true);
+    equal_bytes(public, derived.as_bytes())
+}
+
+
+fn validate_composite_ml_dsa_44_ed25519(public: &[u8], private: &[u8]) -> bool {
+    if public.len() != 1344 || private.len() != 64 {
+        return false;
+    }
+    let Ok(ml_seed) = <&[u8; 32]>::try_from(&private[..32]) else {
+        return false;
+    };
+    let Ok(ed_seed) = <&[u8; 32]>::try_from(&private[32..]) else {
+        return false;
+    };
+    let (ml_public, ml_secret) = fips204::ml_dsa_44::KG::keygen_from_seed(ml_seed);
+    let _ml_secret = Zeroizing::new(ml_secret.into_bytes());
+    let ed_public = EdSigningKey::from_bytes(ed_seed).verifying_key().to_bytes();
+    equal_bytes(&public[..1312], &ml_public.into_bytes())
+        && equal_bytes(&public[1312..], &ed_public)
+}
+
+fn validate_composite_ml_dsa_65_ed25519(public: &[u8], private: &[u8]) -> bool {
+    if public.len() != 1984 || private.len() != 64 {
+        return false;
+    }
+    let Ok(ml_seed) = <&[u8; 32]>::try_from(&private[..32]) else {
+        return false;
+    };
+    let Ok(ed_seed) = <&[u8; 32]>::try_from(&private[32..]) else {
+        return false;
+    };
+    let (ml_public, ml_secret) = fips204::ml_dsa_65::KG::keygen_from_seed(ml_seed);
+    let _ml_secret = Zeroizing::new(ml_secret.into_bytes());
+    let ed_public = EdSigningKey::from_bytes(ed_seed).verifying_key().to_bytes();
+    equal_bytes(&public[..1952], &ml_public.into_bytes())
+        && equal_bytes(&public[1952..], &ed_public)
+}
+
+fn validate_secp256k1_uncompressed(public: &[u8], private: &[u8]) -> bool {
+    if public.len() != 65 || private.len() != 32 {
+        return false;
+    }
+    let Ok(scalar) = <[u8; 32]>::try_from(private) else {
+        return false;
+    };
+    let scalar = Zeroizing::new(scalar);
+    let Ok(signing) = Secp256k1SigningKey::from_bytes((&*scalar).into()) else {
+        return false;
+    };
+    let derived = signing.verifying_key().to_sec1_point(false);
     equal_bytes(public, derived.as_bytes())
 }
 
@@ -182,7 +233,25 @@ validate_slh_dsa!(validate_slh_shake_256f, slh_dsa_shake_256f);
 pub(crate) fn validate_public_key(id: KeyId, public: &[u8]) -> MajikKeyResult<()> {
     let expected = match id {
         KeyId::X25519 | KeyId::Ed25519 | KeyId::Sol => 32,
+        KeyId::Ed448 => 57,
+        KeyId::X448 => 56,
         KeyId::Btc | KeyId::Eth => 33,
+        KeyId::EcdsaP256 | KeyId::EcdsaBrainpoolP256r1 => 65,
+        KeyId::EcdsaP384 | KeyId::EcdsaBrainpoolP384r1 => 97,
+        KeyId::EcdsaP521 => 133,
+        KeyId::EcdsaSecp256k1 => 65,
+        KeyId::EcdsaBrainpoolP512r1 => 129,
+        KeyId::CompositeMlDsa44Ed25519 => 1344,
+        KeyId::CompositeMlDsa65Ed25519 => 1984,
+        KeyId::CompositeMlDsa65EcdsaP256 => 2017,
+        KeyId::Rsa2048 | KeyId::Rsa3072 | KeyId::Rsa4096 => {
+            if public.is_empty() || public.len() > MAX_KEYPAIR_MATERIAL_BYTES {
+                return Err(MajikKeyError::msg(
+                    "RSA public-key DER is empty or exceeds the 64 KiB limit",
+                ));
+            }
+            return Ok(());
+        }
         KeyId::MlKem512 => 800,
         KeyId::MlKem768 => 1184,
         KeyId::MlKem1024 => 1568,
@@ -228,6 +297,9 @@ fn validate_for_id(id: KeyId, public: &[u8], private: &[u8]) -> bool {
         X25519 => validate_x25519(public, private),
         Ed25519 | Sol => validate_ed25519(public, private),
         Btc | Eth => validate_secp256k1(public, private),
+        EcdsaSecp256k1 => validate_secp256k1_uncompressed(public, private),
+        CompositeMlDsa44Ed25519 => validate_composite_ml_dsa_44_ed25519(public, private),
+        CompositeMlDsa65Ed25519 => validate_composite_ml_dsa_65_ed25519(public, private),
         MlKem512 => validate_ml_kem_512(public, private),
         MlKem768 => validate_ml_kem_768(public, private),
         MlKem1024 => validate_ml_kem_1024(public, private),
@@ -248,7 +320,10 @@ fn validate_for_id(id: KeyId, public: &[u8], private: &[u8]) -> bool {
         SlhDsaShake256f => validate_slh_shake_256f(public, private),
         // Rust intentionally cannot validate Falcon keys: this port does not
         // implement the Round-3 Falcon key format used by the TS implementation.
-        Falcon512 | Falcon1024 | Hqc128 | Hqc192 | Hqc256 | FnDsa512 | FnDsa1024 | Lms => false,
+        Ed448 | X448 | EcdsaP256 | EcdsaP384 | EcdsaP521
+        | EcdsaBrainpoolP256r1 | EcdsaBrainpoolP384r1 | EcdsaBrainpoolP512r1
+        | Rsa2048 | Rsa3072 | Rsa4096 | CompositeMlDsa65EcdsaP256
+        | Falcon512 | Falcon1024 | Hqc128 | Hqc192 | Hqc256 | FnDsa512 | FnDsa1024 | Lms => false,
     }
 }
 
