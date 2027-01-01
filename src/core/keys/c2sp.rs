@@ -140,7 +140,7 @@ const P521: NistProfile = NistProfile {
 
 fn decode_order(hex: &str) -> Vec<u8> {
     let mut bytes = Vec::with_capacity(hex.len() / 2);
-    for pair in hex.as_bytes().chunks_exact(2) {
+    for pair in hex.as_bytes().as_chunks::<2>().0 {
         let high = (pair[0] as char).to_digit(16).expect("static hex") as u8;
         let low = (pair[1] as char).to_digit(16).expect("static hex") as u8;
         bytes.push((high << 4) | low);
