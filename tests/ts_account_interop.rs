@@ -31,7 +31,10 @@ fn assert_typescript_account(account: &mut MajikKey) {
         .into_iter()
         .chain([KeyId::MlDsa44, KeyId::MlKem512])
     {
-        assert!(available.contains(&id), "TypeScript account must include {id}");
+        assert!(
+            available.contains(&id),
+            "TypeScript account must include {id}"
+        );
     }
 
     account.unlock(PASSPHRASE).unwrap();
@@ -59,16 +62,12 @@ fn assert_typescript_account(account: &mut MajikKey) {
 
 #[test]
 fn imports_typescript_1_6_account_json_and_matches_mjkc_v1_bytes() {
-    let mut account = MajikKey::from_json_str(include_str!(
-        "fixtures/ts-account.json"
-    ))
-    .unwrap();
+    let mut account = MajikKey::from_json_str(include_str!("fixtures/ts-account.json")).unwrap();
     assert_typescript_account(&mut account);
 }
 
 #[test]
 fn imports_typescript_1_6_mjkkey_and_matches_mjkc_v1_bytes() {
-    let mut account = MajikKey::from_mjkkey(include_bytes!("fixtures/ts-account.mjkkey"))
-        .unwrap();
+    let mut account = MajikKey::from_mjkkey(include_bytes!("fixtures/ts-account.mjkkey")).unwrap();
     assert_typescript_account(&mut account);
 }
