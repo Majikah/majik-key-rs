@@ -231,6 +231,75 @@ fn rsa_2048_registry_dispatch_derives_pkcs1_material() {
 }
 
 #[test]
+fn every_new_profile_roundtrips_standalone_json_base64_and_cbor() {
+    let fixture: Value = serde_json::from_str(include_str!(
+        "fixtures/ts-v1.6.0-derived-keypairs.sha256.json"
+    ))
+    .expect("valid TypeScript 1.6.0 keypair digest fixture");
+    let seed = B64
+        .decode(fixture["seed"].as_str().expect("fixture seed"))
+        .expect("valid TypeScript vector seed");
+
+    for vector in fixture["vectors"]
+        .as_array()
+        .expect("fixture vectors array")
+    {
+        let raw_id = vector["keyId"].as_str().expect("serialized KeyId");
+        let id = raw_id.parse::<KeyId>().unwrap();
+        let material = derive_key(id, &seed).unwrap();
+        let input = json!({
+            "id": raw_id,
+            "public": material.public_key,
+            "private": &material.secret_key[..],
+        });
+        let pair = MajikKeypair::from_json_value(&input)
+            .unwrap_or_else(|error| panic!("{id}: initial JSON import: {error}"));
+
+        let byte_json = pair.to_json().unwrap();
+        let from_json = MajikKeypair::from_json(byte_json)
+            .unwrap_or_else(|error| panic!("{id}: byte-array JSON import: {error}"));
+        assert_eq!(
+            from_json.public().unwrap(),
+            material.public_key,
+            "{id} JSON public"
+        );
+        assert_eq!(
+            from_json.private().unwrap().as_slice(),
+            &material.secret_key[..],
+            "{id} JSON private"
+        );
+
+        let base64_json = pair.to_json_base64().unwrap();
+        let from_base64 = MajikKeypair::from_json(base64_json)
+            .unwrap_or_else(|error| panic!("{id}: Base64 JSON import: {error}"));
+        assert_eq!(
+            from_base64.public().unwrap(),
+            material.public_key,
+            "{id} Base64 public"
+        );
+        assert_eq!(
+            from_base64.private().unwrap().as_slice(),
+            &material.secret_key[..],
+            "{id} Base64 private"
+        );
+
+        let cbor = pair.to_cbor().unwrap();
+        let from_cbor = MajikKeypair::from_cbor(&cbor)
+            .unwrap_or_else(|error| panic!("{id}: CBOR import: {error}"));
+        assert_eq!(
+            from_cbor.public().unwrap(),
+            material.public_key,
+            "{id} CBOR public"
+        );
+        assert_eq!(
+            from_cbor.private().unwrap().as_slice(),
+            &material.secret_key[..],
+            "{id} CBOR private"
+        );
+    }
+}
+
+#[test]
 fn all_new_algorithms_match_typescript_1_6_0_keypair_vectors() {
     let fixture: Value = serde_json::from_str(include_str!(
         "fixtures/ts-v1.6.0-derived-keypairs.sha256.json"

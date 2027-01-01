@@ -39,6 +39,7 @@ The Rust crate intentionally mirrors the portable account model used by the Type
     - [Zeroized secret material](#zeroized-secret-material)
     - [Borrowed keypair handles](#borrowed-keypair-handles)
     - [Standalone keypair portability](#standalone-keypair-portability)
+    - [MJKC v1 ordered keypair bundles](#mjkc-v1-ordered-keypair-bundles)
   - [Backward compatibility \& recovery](#backward-compatibility--recovery)
   - [🚨 If anything ever goes wrong, re-import your seed phrase 🚨](#-if-anything-ever-goes-wrong-re-import-your-seed-phrase-)
   - [Security Architecture](#security-architecture)
@@ -207,7 +208,7 @@ Or add it manually:
 
 ```toml
 [dependencies]
-majik-key = "1.4.0"
+majik-key = "1.6.0"
 ```
 
 The crate is a native Rust library and requires Rust 1.89 or newer (the declared MSRV):
@@ -452,11 +453,13 @@ The borrowed handle can export one algorithm independently of the surrounding ac
 
 ```rust
 use majik_key::{KeyId, MajikKeypair};
+use zeroize::Zeroize;
 
 key.unlock(passphrase)?;
 
-let portable = key.get_keypair(KeyId::MlDsa65)?.to_cbor()?;
+let mut portable = key.get_keypair(KeyId::MlDsa65)?.to_cbor()?;
 let standalone = MajikKeypair::from_cbor(&portable)?;
+portable.zeroize();
 
 // The account mnemonic proves key provenance; the passphrase authorizes the vault write.
 destination.add_keypair(&standalone, account_mnemonic, destination_passphrase)?;
@@ -471,6 +474,36 @@ The Rust port cannot enable or derive Falcon keypairs and rejects standalone Fal
 \`add_keypair()` accepts a borrowed `MajikKeypair`, JSON input/DTO/value/string, or CBOR bytes. It requires the destination account's original BIP-39 mnemonic, its current passphrase, and an Argon2id account. It re-derives the account X25519 identity and imported namespace keypair, compares both public and private material, and verifies the decrypted vault X25519 secret against the mnemonic-derived secret before changing the registry. It rejects duplicate IDs and derived views, preserves the destination account's lock state, and fails closed when the mnemonic is missing or belongs to another account.
 
 **Security:** JSON arrays, base64 JSON and CBOR exports all contain unencrypted private key material. Never log them or store them unencrypted.
+
+
+### MJKC v1 ordered keypair bundles
+
+`MajikKey::compose_keypair()` creates a disposable, ordered bundle from independently stored keypairs on an unlocked account. Duplicate IDs are removed by first occurrence; 2–16 distinct stored, enabled, non-wallet algorithms may be combined. Derived wallet views and native RFC 10073 composite keys are excluded.
+
+~~~rust
+use majik_key::{KeyId, MajikKey};
+use zeroize::Zeroize;
+
+let mut bundle = key.compose_keypair(&[
+    KeyId::MlDsa65,
+    KeyId::MlKem768,
+    KeyId::MlDsa65, // duplicate: first occurrence is retained
+])?;
+
+assert_eq!(bundle.purpose().as_str(), "mixed");
+let _public_bundle = bundle.public()?;
+let mut private_bundle = bundle.private()?;
+
+// Keep the private export in zeroizing storage and wipe it after use.
+private_bundle.zeroize();
+bundle.destroy();
+~~~
+
+MJKC v1 uses an 8-byte header (MJKC, version, kind, big-endian component count), followed by length-prefixed KeyId and key-material pairs in composition order. Each component is limited to 64 KiB, a bundle to 16 components and 2 MiB. Public and private encodings are separate. The private encoding is plaintext secret material.
+
+The bundle owns detached secret copies and remains usable if the source account is locked. Call `destroy()` / `dispose()` when finished; the Rust implementation also wipes owned component buffers on drop. Returned private component copies and private bundle encodings are zeroizing buffers. Public and private exports are still sensitive API results—never log them or persist the private encoding unencrypted.
+
+MJKC is a generic container for independent keypairs, **not** a cryptographic signature combiner, hybrid KEM/key-agreement combiner, permanent `KeyId`, or native RFC 10073 composite key. It does not provide transcript binding, downgrade protection, or cryptographic composition semantics. See [MJKC v1 specification](docs/MJKC_V1.md).
 
 ---
 
@@ -778,6 +811,7 @@ The following is the public API exposed by the `MajikKey` implementation. Rust c
 | `get_public_key(id)`     | Return public key bytes. Works while locked; derived views may require source material. |
 | `get_private_key(id)`    | Return an owned `Zeroizing` secret buffer. Requires an unlocked account.                |
 | `get_keypair(id)`        | Return a borrowed `MajikKeypair<'_>` handle.                                            |
+| `compose_keypair(ids)` | Build an ordered, detached MJKC v1 bundle from 2–16 stored keypairs. Requires an unlocked account. |
 | `MajikKeypair::to_json()` / `to_json_base64()` / `to_cbor()` | Export one standalone pair. Requires the owning account to be unlocked. |
 | `MajikKeypair::from_json()` / `from_json_str()` / `from_json_value()` / `from_cbor()` | Reconstruct and cryptographically validate a standalone pair. |
 
@@ -796,6 +830,8 @@ The following is the public API exposed by the `MajikKey` implementation. Rust c
 | `to_majik_message_identity(user, options)` | Format the key for Majik Message integration.                                                                                      |
 | `export_mnemonic_backup(mnemonic)`         | Create an encrypted backup string that can be verified/decrypted only with the corresponding mnemonic.                             |
 | `to_mjkkey()` / `to_mjkkey_bytes()`         | Export the encrypted account as a complete MJKKEY binary file. Locks the source account before serialization.                    |
+
+`MajikCompositeKeypair` exposes `id()`, `algorithms()`, `purposes()`, `purpose()`, `public()`, `private()`, `get_component()`, `destroy()`, `dispose()`, and `is_destroyed()`. Its private byte outputs use zeroizing storage. See [MJKC v1](docs/MJKC_V1.md) for the complete encoding contract.
 
 ### MJKKEY binary account files
 

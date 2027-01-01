@@ -1,15 +1,23 @@
 [package]
 name = "majik-key"
-version = "1.4.0"
+version = "1.6.0"
 edition = "2021"
 rust-version = "1.89"
 license = "Apache-2.0"
-description = "A post-quantum ready seed phrase account library for the Majikah ecosystem. Pure-Rust multi-key registry (X25519, Ed25519, ML-KEM, ML-DSA, SLH-DSA, BTC/ETH/SOL) derived from one BIP-39 mnemonic and protected with Argon2id."
+description = "A Rust seed-phrase account library with deterministic classical and post-quantum keypairs, encrypted vault storage, native RFC 10073 composite profiles, and portable MJKKEY and MJKC containers."
 repository = "https://github.com/Majikah/majik-key-rs"
-keywords = ["bip39", "mnemonic", "cryptography", "post-quantum", "ed25519"]
+keywords = ["bip39", "cryptography", "post-quantum", "key-management", "keypair"]
 categories = ["cryptography", "authentication"]
 readme = "README.md"
 homepage = "https://majikah.solutions"
+# Repository-only workflow, funding, contributor, and upgrade-tracking files are
+# not part of the published library archive. Public specifications remain packaged.
+exclude = [
+    "/.github",
+    "/.gitignore",
+    "/FUNDING.yaml",
+    "/docs/UPGRADE_PLAN_1.4.0_TO_1.6.0.md",
+]
 
 [lib]
 name = "majik_key"

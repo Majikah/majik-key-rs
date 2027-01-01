@@ -1,0 +1,33 @@
+{
+  "generator": {
+    "repository": "Majikah/majik-key",
+    "revision": "a3d04663525894e6a5195815e996ccaac206366f",
+    "source": "src/core/keys/composite-keypair.ts",
+    "routine": "encodeBundle",
+    "note": "Deterministic synthetic component bytes exercise the TypeScript MJKC v1 wire encoder; these are format-test octets, not cryptographic key material."
+  },
+  "id": "cmp:classic-ed25519+pq-ml-kem-512",
+  "algorithms": [
+    "classic:ed25519",
+    "pq:ml-kem-512"
+  ],
+  "purposes": [
+    "signature",
+    "kem"
+  ],
+  "purpose": "mixed",
+  "components": [
+    {
+      "id": "classic:ed25519",
+      "public": "00017fff",
+      "private": "a0a1a2"
+    },
+    {
+      "id": "pq:ml-kem-512",
+      "public": "102030",
+      "private": "f0f1f2f3"
+    }
+  ],
+  "public": "4d4a4b4301010002000f636c61737369633a656432353531390000000400017fff000d70713a6d6c2d6b656d2d35313200000003102030",
+  "private": "4d4a4b4301020002000f636c61737369633a6564323535313900000003a0a1a2000d70713a6d6c2d6b656d2d35313200000004f0f1f2f3"
+}

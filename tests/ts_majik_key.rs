@@ -93,6 +93,10 @@ fn phase_b_c_classical_and_composite_keys_roundtrip_through_account_lifecycle() 
         KeyId::EcdsaBrainpoolP384r1,
         KeyId::EcdsaBrainpoolP512r1,
         KeyId::Rsa2048,
+        KeyId::Rsa3072,
+        KeyId::Rsa4096,
+        KeyId::CompositeMlDsa44Ed25519,
+        KeyId::CompositeMlDsa65Ed25519,
         KeyId::CompositeMlDsa65EcdsaP256,
     ];
     let added = key.add_keys(&additional, MNEMONIC, PASSPHRASE).unwrap();
@@ -159,8 +163,22 @@ fn phase_b_c_classical_and_composite_keys_roundtrip_through_account_lifecycle() 
     restored.unlock(PASSPHRASE).unwrap();
     assert_eq!(secret_snapshot(&restored), before);
 
-    restored.lock();
+    // MJKKEY v1 retains the full 1.6.0 registry without changing its schema.
+    let binary_file = restored.to_mjkkey().unwrap();
     assert!(restored.is_locked());
+    let mut binary_restored = MajikKey::from_mjkkey(&binary_file).unwrap();
+    assert!(binary_restored.is_locked());
+    assert_eq!(
+        binary_restored.available_keys(None),
+        key.available_keys(None)
+    );
+    binary_restored.unlock(PASSPHRASE).unwrap();
+    assert_eq!(secret_snapshot(&binary_restored), before);
+
+    restored.lock();
+    binary_restored.lock();
+    assert!(restored.is_locked());
+    assert!(binary_restored.is_locked());
     for id in additional {
         assert!(
             restored.get_private_key(id).is_err(),

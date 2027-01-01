@@ -35,6 +35,7 @@ use crate::core::database::system::identity::{
     IdentityOptions, MajikMessageIdentity, MajikUserRef,
 };
 use crate::core::error::{MajikKeyError, MajikKeyResult};
+use crate::core::keys::composite_keypair::{CompositeKeyComponent, MajikCompositeKeypair};
 use crate::core::keys::key_id::{KeyFamily, KeyId, CORE_KEYS};
 use crate::core::keys::key_impls::derive_keys;
 use crate::core::keys::key_store::{KeySlot, KeyStore, LegacyKeyJson, VaultKeys};
@@ -43,7 +44,7 @@ use crate::core::keys::keypair_handle::{KeyInfo, MajikKeypair};
 use crate::core::keys::registry::{
     algorithm, enableable_key_ids, known_key_ids, resolve_requested_keys,
 };
-use crate::core::keys::types::KeyKind;
+use crate::core::keys::types::{KeyKind, KeyPurpose, KeyStatus};
 use crate::core::mjkkey::MajikKeyMJKKEY;
 use crate::core::types::{
     MajikKeyAddress, MajikKeyDangerousJson, MajikKeyFingerprint, MajikKeyJson, MajikKeyMetadata,
@@ -439,6 +440,98 @@ impl MajikKey {
             return Err(MajikKeyError::KeyNotFound(id.to_string()));
         }
         Ok(MajikKeypair::new(id, self))
+    }
+
+    /// Compose independently stored keypairs into an ordered MJKC v1 bundle.
+    ///
+    /// Duplicate IDs are removed by first occurrence. The account must contain
+    /// 2–16 distinct, enabled, stored, non-wallet keypairs and must be unlocked.
+    /// Derived views and native RFC 10073 composite keys are not eligible.
+    ///
+    /// The returned bundle owns detached copies, so locking this account does
+    /// not invalidate it. Its private export and component copies are plaintext
+    /// secrets held in zeroizing buffers.
+    ///
+    /// MJKC is a versioned keypair container, not a signature, KEM, or
+    /// key-agreement combiner.
+    pub fn compose_keypair(&self, ids: &[KeyId]) -> MajikKeyResult<MajikCompositeKeypair> {
+        if !(2..=64).contains(&ids.len()) {
+            return Err(MajikKeyError::msg(
+                "compose_keypair() requires between 2 and 64 input key identifiers",
+            ));
+        }
+
+        // Match TypeScript's first-occurrence de-duplication without changing
+        // the order used in the MJKC identifier and wire encodings.
+        let mut ordered_ids = Vec::with_capacity(ids.len());
+        for &id in ids {
+            if !ordered_ids.contains(&id) {
+                ordered_ids.push(id);
+            }
+        }
+        if ordered_ids.len() < 2 {
+            return Err(MajikKeyError::msg(
+                "compose_keypair() requires at least 2 distinct key identifiers",
+            ));
+        }
+        if ordered_ids.len() > 16 {
+            return Err(MajikKeyError::msg(
+                "compose_keypair() supports at most 16 distinct components",
+            ));
+        }
+
+        for &id in &ordered_ids {
+            // Only concrete stored slots are eligible. has_key() is
+            // intentionally not used because it also admits derived views.
+            if !self.store.has(id) {
+                return Err(MajikKeyError::msg(format!(
+                    "Key {id} is not available as a stored key on this account"
+                )));
+            }
+            if id.as_str().contains(":composite-") {
+                return Err(MajikKeyError::msg(format!(
+                    "Native RFC 10073 composite key {id} cannot be nested in an MJKC bundle"
+                )));
+            }
+
+            let definition = algorithm(id);
+            if definition.kind != KeyKind::Stored
+                || !definition.implemented
+                || !matches!(
+                    definition.status,
+                    KeyStatus::Stable | KeyStatus::Experimental
+                )
+            {
+                return Err(MajikKeyError::msg(format!(
+                    "Key {id} is not an enabled, stored algorithm and cannot be included in an MJKC bundle"
+                )));
+            }
+            if definition.purpose == KeyPurpose::Wallet {
+                return Err(MajikKeyError::msg(
+                    "Wallet key views cannot be included in a cryptographic keypair bundle",
+                ));
+            }
+        }
+
+        if !self.is_unlocked() {
+            return Err(MajikKeyError::Locked);
+        }
+
+        let mut components = Vec::with_capacity(ordered_ids.len());
+        for id in ordered_ids {
+            // get_private_key returns an owned Zeroizing copy. If any later
+            // lookup or validation fails, already-staged component secrets
+            // are dropped and wiped before the error leaves this method.
+            let public_key = self.store.get_public_key(id)?.to_vec();
+            let private_key = self.get_private_key(id)?;
+            components.push(CompositeKeyComponent {
+                id,
+                public_key,
+                private_key,
+            });
+        }
+
+        MajikCompositeKeypair::from_components(components)
     }
 
     fn require_secret(&self, id: KeyId, missing_message: Option<&str>) -> MajikKeyResult<&[u8]> {

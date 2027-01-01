@@ -6,6 +6,7 @@ pub(crate) mod bp512_curve;
 pub(crate) mod c2sp;
 pub(crate) mod classical;
 pub(crate) mod classical_extra;
+pub mod composite_keypair;
 pub mod hkdf_recipe;
 pub mod key_id;
 pub mod key_impls;

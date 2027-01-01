@@ -1,6 +1,6 @@
 //! # majik-key
 //!
-//! Pure-Rust port of the TypeScript `@majikah/majik-key` (1.x, multi-key registry):
+//! Pure-Rust port of the TypeScript `@majikah/majik-key` 1.6.0 multi-key registry:
 //! every keypair of an account — X25519, Ed25519, ML-KEM, ML-DSA, SLH-DSA, BTC/ETH/SOL —
 //! derived deterministically from one BIP-39 mnemonic and sealed with Argon2id + AES-256-GCM.
 //!
@@ -12,6 +12,10 @@
 //! profiles), verified against shared cross-language vectors in `tests/`. Majik Contact
 //! exports use the canonical V2 algorithm-indexed format and continue to read legacy V1
 //! contacts, matching `@majikah/majik-contact` 1.0.0.
+//!
+//! Ordered MJKC v1 bundles are available through [`MajikKey::compose_keypair`] and
+//! [`MajikCompositeKeypair`]. MJKC contains independent keypairs; it is not a
+//! signature/KEM combiner or a native RFC 10073 composite profile.
 //!
 //! # Quick start
 //!
@@ -65,6 +69,7 @@ pub use crate::core::crypto::crypto_provider::*;
 pub use crate::core::crypto::wordlist::*;
 pub use crate::core::database::system::identity::*;
 pub use crate::core::error::*;
+pub use crate::core::keys::composite_keypair::*;
 pub use crate::core::keys::hkdf_recipe::*;
 pub use crate::core::keys::key_id::*;
 pub use crate::core::keys::key_impls::*;
