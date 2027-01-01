@@ -67,6 +67,19 @@ Prefer dedicated, cohesive modules for the more involved additions (for example,
 
 ## 5. Implementation checklist
 
+### Implementation PR progress
+
+The current implementation branch has source changes for the first part of Phases A–C. These changes are **not yet compiler- or CI-verified**.
+
+- **Phase A:** the complete TypeScript 1.6.0 `KeyId` set is now represented in canonical order, and every added ID has a registry entry. The bounded arbitrary-info HKDF-SHA-512 helper is implemented; the existing `derive_seed_hkdf` wrapper preserves the original `majik/v1/<KeyId>` context.
+- **Phase B:** the native ML-DSA-44 + Ed25519 and ML-DSA-65 + Ed25519 profiles now have independent component HKDF labels, the TypeScript-compatible 64-byte internal private representation, public component ordering, and registry-backed pair validation. The ML-DSA-65 + P-256 profile is registered but deliberately remains disabled.
+- **Phase C:** all TypeScript 1.6.0 classical IDs are registered with their TypeScript maturity classifications. Deterministic secp256k1 derivation is implemented with the Noble seeded-scalar mapping, exact 48-byte HKDF context, raw 32-byte scalar, and uncompressed SEC1 public point. Other new classical algorithms remain registered but disabled until their matching derivation and validation paths are complete.
+- Regression tests have been added for explicit HKDF bounds, composite profile structure and component isolation, keypair validation, secp256k1 determinism, and a fixed secp256k1 output vector.
+- No Cargo dependency, lockfile, MSRV, account format, or CI workflow change has been made in this implementation stage.
+- **Verification outstanding:** the environment used for these GitHub branch writes does not have a Rust toolchain or local checkout. The new code must pass the repository's GitHub Actions checks before the affected checklist items are marked complete.
+
+The following checklist remains the completion authority; source additions above do not count as verified until the listed tests and cross-language vectors pass.
+
 ### Phase A — registry and derivation foundation
 
 - [ ] Extend `KeyId` with all exact identifiers listed in Phases B and C; retain the TypeScript canonical order.
