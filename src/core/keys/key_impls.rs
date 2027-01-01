@@ -47,6 +47,7 @@ use zeroize::{Zeroize, Zeroizing};
 use crate::core::crypto::crypto_provider::{derive_ed25519_from_seed, MlKemKeypair};
 use crate::core::error::{MajikKeyError, MajikKeyResult};
 use crate::core::keys::classical::derive_secp256k1;
+use crate::core::keys::c2sp::derive_nist_ecdsa;
 use crate::core::keys::hkdf_recipe::{derive_seed_hkdf, derive_seed_hkdf_with_info};
 use crate::core::keys::key_id::KeyId;
 use ed25519_dalek::SigningKey as Ed25519SigningKey;
@@ -380,6 +381,13 @@ pub fn derive_key(id: KeyId, seed64: &[u8]) -> MajikKeyResult<DerivedKeypair> {
         CompositeMlDsa65Ed25519 => derive_composite_ml_dsa_65_ed25519(seed64),
         EcdsaSecp256k1 => {
             let (public_key, secret_key) = derive_secp256k1(seed64)?;
+            Ok(DerivedKeypair {
+                public_key,
+                secret_key,
+            })
+        }
+        EcdsaP256 | EcdsaP384 | EcdsaP521 => {
+            let (public_key, secret_key) = derive_nist_ecdsa(seed64, id)?;
             Ok(DerivedKeypair {
                 public_key,
                 secret_key,
