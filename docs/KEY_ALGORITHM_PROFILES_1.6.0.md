@@ -1,7 +1,7 @@
-# TypeScript 1.6.0 key algorithm profiles
+# Rust 1.6.0 key algorithm profiles
 
 This document records the deterministic account-store representations implemented
-for the Rust 1.6.0 parity work. Derivation labels, seed lengths, public encodings,
+by the Rust 1.6.0 crate and compares their registry maturity with the TypeScript 1.6.0 reference. Derivation labels, seed lengths, public encodings,
 and stored private bytes are compatibility contracts: changing one requires a
 versioned migration and new cross-language vectors.
 
