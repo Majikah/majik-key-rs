@@ -116,6 +116,58 @@ fn validate_composite_ml_dsa_65_ed25519(public: &[u8], private: &[u8]) -> bool {
         && equal_bytes(&public[1952..], &ed_public)
 }
 
+fn validate_ecdsa_p256(public: &[u8], private: &[u8]) -> bool {
+    if public.len() != 65 || private.len() != 32 {
+        return false;
+    }
+    let Ok(secret) = p256::SecretKey::from_slice(private) else {
+        return false;
+    };
+    use p256::elliptic_curve::sec1::ToEncodedPoint;
+    equal_bytes(public, secret.public_key().to_encoded_point(false).as_bytes())
+}
+
+fn validate_ecdsa_p384(public: &[u8], private: &[u8]) -> bool {
+    if public.len() != 97 || private.len() != 48 {
+        return false;
+    }
+    let Ok(secret) = p384::SecretKey::from_slice(private) else {
+        return false;
+    };
+    use p384::elliptic_curve::sec1::ToEncodedPoint;
+    equal_bytes(public, secret.public_key().to_encoded_point(false).as_bytes())
+}
+
+fn validate_ecdsa_p521(public: &[u8], private: &[u8]) -> bool {
+    if public.len() != 133 || private.len() != 66 {
+        return false;
+    }
+    let Ok(secret) = p521::SecretKey::from_slice(private) else {
+        return false;
+    };
+    use p521::elliptic_curve::sec1::ToEncodedPoint;
+    equal_bytes(public, secret.public_key().to_encoded_point(false).as_bytes())
+}
+
+fn validate_composite_ml_dsa_65_ecdsa_p256(public: &[u8], private: &[u8]) -> bool {
+    if public.len() != 2017 || private.len() != 64 {
+        return false;
+    }
+    let Ok(ml_seed) = <&[u8; 32]>::try_from(&private[..32]) else {
+        return false;
+    };
+    let scalar = Zeroizing::new(private[32..].to_vec());
+    let Ok(secret) = p256::SecretKey::from_slice(&scalar) else {
+        return false;
+    };
+    use p256::elliptic_curve::sec1::ToEncodedPoint;
+    let (ml_public, ml_secret) = fips204::ml_dsa_65::KG::keygen_from_seed(ml_seed);
+    let _ml_secret = Zeroizing::new(ml_secret.into_bytes());
+    let classical_public = secret.public_key().to_encoded_point(false);
+    equal_bytes(&public[..1952], &ml_public.into_bytes())
+        && equal_bytes(&public[1952..], classical_public.as_bytes())
+}
+
 fn validate_secp256k1_uncompressed(public: &[u8], private: &[u8]) -> bool {
     if public.len() != 65 || private.len() != 32 {
         return false;
@@ -297,6 +349,10 @@ fn validate_for_id(id: KeyId, public: &[u8], private: &[u8]) -> bool {
         Ed25519 | Sol => validate_ed25519(public, private),
         Btc | Eth => validate_secp256k1(public, private),
         EcdsaSecp256k1 => validate_secp256k1_uncompressed(public, private),
+        EcdsaP256 => validate_ecdsa_p256(public, private),
+        EcdsaP384 => validate_ecdsa_p384(public, private),
+        EcdsaP521 => validate_ecdsa_p521(public, private),
+        CompositeMlDsa65EcdsaP256 => validate_composite_ml_dsa_65_ecdsa_p256(public, private),
         CompositeMlDsa44Ed25519 => validate_composite_ml_dsa_44_ed25519(public, private),
         CompositeMlDsa65Ed25519 => validate_composite_ml_dsa_65_ed25519(public, private),
         MlKem512 => validate_ml_kem_512(public, private),
@@ -321,16 +377,12 @@ fn validate_for_id(id: KeyId, public: &[u8], private: &[u8]) -> bool {
         // implement the Round-3 Falcon key format used by the TS implementation.
         Ed448
         | X448
-        | EcdsaP256
-        | EcdsaP384
-        | EcdsaP521
         | EcdsaBrainpoolP256r1
         | EcdsaBrainpoolP384r1
         | EcdsaBrainpoolP512r1
         | Rsa2048
         | Rsa3072
         | Rsa4096
-        | CompositeMlDsa65EcdsaP256
         | Falcon512
         | Falcon1024
         | Hqc128

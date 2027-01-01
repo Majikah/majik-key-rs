@@ -47,6 +47,7 @@ use zeroize::{Zeroize, Zeroizing};
 use crate::core::crypto::crypto_provider::{derive_ed25519_from_seed, MlKemKeypair};
 use crate::core::error::{MajikKeyError, MajikKeyResult};
 use crate::core::keys::classical::derive_secp256k1;
+use crate::core::keys::c2sp::derive_nist_ecdsa;
 use crate::core::keys::hkdf_recipe::{derive_seed_hkdf, derive_seed_hkdf_with_info};
 use crate::core::keys::key_id::KeyId;
 use ed25519_dalek::SigningKey as Ed25519SigningKey;
@@ -277,6 +278,54 @@ fn derive_composite_ml_dsa_44_ed25519(seed64: &[u8]) -> MajikKeyResult<DerivedKe
     })
 }
 
+fn derive_composite_ml_dsa_65_ecdsa_p256(seed64: &[u8]) -> MajikKeyResult<DerivedKeypair> {
+    assert_seed(seed64)?;
+    let id = KeyId::CompositeMlDsa65EcdsaP256;
+    let ml_info = format!("majik/v1/{}/component/ml-dsa-65", id.as_str());
+    let ml_seed = derive_seed_hkdf_with_info(seed64, &ml_info, 32)?;
+    let ml_seed_array = Zeroizing::new(<[u8; 32]>::try_from(&ml_seed[..]).map_err(|_| {
+        MajikKeyError::crypto("ML-DSA-65 composite seed must contain exactly 32 bytes")
+    })?);
+
+    let mut scalar = None;
+    for attempt in 0..256u16 {
+        let info = format!(
+            "majik/v1/{}/component/ecdsa-p256/{}",
+            id.as_str(),
+            attempt
+        );
+        let candidate = Zeroizing::new(derive_seed_hkdf_with_info(seed64, &info, 32)?);
+        if p256::SecretKey::from_slice(candidate.as_slice()).is_ok() {
+            scalar = Some(candidate);
+            break;
+        }
+    }
+    let scalar = scalar.ok_or_else(|| {
+        MajikKeyError::crypto(
+            "ML-DSA-65 + ECDSA P-256 composite exhausted its 256 scalar attempts",
+        )
+    })?;
+
+    let p256_secret = p256::SecretKey::from_slice(scalar.as_slice())
+        .map_err(|_| MajikKeyError::crypto("Derived composite P-256 scalar is invalid"))?;
+    use p256::elliptic_curve::sec1::ToEncodedPoint;
+    let classical_public = p256_secret.public_key().to_encoded_point(false);
+
+    let (ml_public, ml_secret) = fips204::ml_dsa_65::KG::keygen_from_seed(&ml_seed_array);
+    let _ml_secret = Zeroizing::new(ml_secret.into_bytes());
+    let mut public_key = Vec::with_capacity(2017);
+    public_key.extend_from_slice(&ml_public.into_bytes());
+    public_key.extend_from_slice(classical_public.as_bytes());
+
+    let mut secret_key = Zeroizing::new(Vec::with_capacity(64));
+    secret_key.extend_from_slice(&ml_seed_array[..]);
+    secret_key.extend_from_slice(scalar.as_slice());
+    Ok(DerivedKeypair {
+        public_key,
+        secret_key,
+    })
+}
+
 fn derive_composite_ml_dsa_65_ed25519(seed64: &[u8]) -> MajikKeyResult<DerivedKeypair> {
     assert_seed(seed64)?;
     let id = KeyId::CompositeMlDsa65Ed25519;
@@ -347,6 +396,10 @@ pub fn is_derivable(id: KeyId) -> bool {
             | CompositeMlDsa44Ed25519
             | CompositeMlDsa65Ed25519
             | EcdsaSecp256k1
+            | EcdsaP256
+            | EcdsaP384
+            | EcdsaP521
+            | CompositeMlDsa65EcdsaP256
             | MlKem512
             | MlKem768
             | MlKem1024
@@ -378,8 +431,16 @@ pub fn derive_key(id: KeyId, seed64: &[u8]) -> MajikKeyResult<DerivedKeypair> {
         Ed25519 => derive_ed25519(seed64),
         CompositeMlDsa44Ed25519 => derive_composite_ml_dsa_44_ed25519(seed64),
         CompositeMlDsa65Ed25519 => derive_composite_ml_dsa_65_ed25519(seed64),
+        CompositeMlDsa65EcdsaP256 => derive_composite_ml_dsa_65_ecdsa_p256(seed64),
         EcdsaSecp256k1 => {
             let (public_key, secret_key) = derive_secp256k1(seed64)?;
+            Ok(DerivedKeypair {
+                public_key,
+                secret_key,
+            })
+        }
+        EcdsaP256 | EcdsaP384 | EcdsaP521 => {
+            let (public_key, secret_key) = derive_nist_ecdsa(seed64, id)?;
             Ok(DerivedKeypair {
                 public_key,
                 secret_key,
