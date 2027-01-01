@@ -90,9 +90,7 @@ pub struct MajikCompositeKeypair {
 }
 
 impl MajikCompositeKeypair {
-    pub(crate) fn from_components(
-        components: Vec<CompositeKeyComponent>,
-    ) -> MajikKeyResult<Self> {
+    pub(crate) fn from_components(components: Vec<CompositeKeyComponent>) -> MajikKeyResult<Self> {
         if !(MIN_COMPONENTS..=MAX_COMPONENTS).contains(&components.len()) {
             return Err(MajikKeyError::msg(
                 "MJKC requires between 2 and 16 distinct components",
@@ -260,9 +258,7 @@ impl MajikCompositeKeypair {
 
     fn ensure_active(&self) -> MajikKeyResult<()> {
         if self.destroyed {
-            return Err(MajikKeyError::msg(
-                "MJKC keypair bundle has been destroyed",
-            ));
+            return Err(MajikKeyError::msg("MJKC keypair bundle has been destroyed"));
         }
         Ok(())
     }
