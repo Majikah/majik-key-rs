@@ -293,11 +293,36 @@ fn keys_supported_lists_algorithms_without_a_file() {
     let o = run(&["keys", "--supported", "--json"], &[]);
     assert_eq!(code(&o), 0);
     let v: Value = serde_json::from_str(&out(&o)).unwrap();
-    assert!(v["keys"]
+    let ids: Vec<&str> = v["keys"]
         .as_array()
         .unwrap()
         .iter()
-        .any(|k| k["id"] == "web3:btc"));
+        .map(|key| key["id"].as_str().unwrap())
+        .collect();
+
+    assert!(ids.contains(&"web3:btc"));
+    for id in [
+        "classic:ed448",
+        "classic:x448",
+        "classic:ecdsa-p256",
+        "classic:ecdsa-p384",
+        "classic:ecdsa-p521",
+        "classic:ecdsa-secp256k1",
+        "classic:ecdsa-brainpool-p256r1",
+        "classic:ecdsa-brainpool-p384r1",
+        "classic:ecdsa-brainpool-p512r1",
+        "classic:rsa-2048",
+        "classic:rsa-3072",
+        "classic:rsa-4096",
+        "pq:composite-ml-dsa-44-ed25519",
+        "pq:composite-ml-dsa-65-ed25519",
+        "pq:composite-ml-dsa-65-ecdsa-p256",
+    ] {
+        assert!(ids.contains(&id), "supported-key output must include {id}");
+    }
+    assert!(!ids.contains(&"pq:falcon-512"));
+    assert!(!ids.contains(&"pq:fn-dsa-512"));
+
     assert_eq!(code(&run(&["keys"], &[])), 2);
 }
 
