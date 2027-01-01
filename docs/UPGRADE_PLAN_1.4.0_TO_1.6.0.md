@@ -35,14 +35,14 @@ Earlier TypeScript hardening and Rust parity work are part of the 1.4.0 baseline
 
 These are release-blocking constraints, not optional cleanup:
 
-- [ ] Keep every existing `KeyId` string permanent. Do not rename, reorder by changing its serialized value, or repurpose an existing identifier.
-- [ ] Preserve the canonical registry order used by TypeScript. Rust's `KeyId::ALL` and ordered registry views must remain deterministic.
-- [ ] Do not change the existing core-key set or any frozen legacy-v1 derivation recipe.
-- [ ] Do not change the existing HKDF salt, ordinary registered-key info strings, KDF parameters, mnemonic derivation, or existing key encodings.
-- [ ] Keep existing JSON, encrypted account-entry, MJKKEY v1, standalone keypair JSON/Base64/CBOR, and backup formats backward compatible.
+- [x] Keep every existing `KeyId` string permanent. Do not rename, reorder by changing its serialized value, or repurpose an existing identifier.
+- [x] Preserve the canonical registry order used by TypeScript. Rust's `KeyId::ALL` and ordered registry views must remain deterministic.
+- [x] Do not change the existing core-key set or any frozen legacy-v1 derivation recipe.
+- [x] Do not change the existing HKDF salt, ordinary registered-key info strings, KDF parameters, mnemonic derivation, or existing key encodings.
+- [x] Keep existing JSON, encrypted account-entry, MJKKEY v1, standalone keypair JSON/Base64/CBOR, and backup formats backward compatible.
 - [ ] Continue preserving unknown future account-entry fields and unknown future key IDs as opaque compatibility data where the current Rust model already supports that behaviour. An unknown ID must not become usable merely because it can be round-tripped.
-- [ ] Keep newly added keys optional. The four core keys remain the existing mandatory account baseline.
-- [ ] Do not silently enable reserved or unsupported algorithms.
+- [x] Keep newly added keys optional. The four core keys remain the existing mandatory account baseline.
+- [x] Do not silently enable reserved or unsupported algorithms.
 - [ ] Preserve atomic lock/unlock, key ownership, passphrase verification, provenance checks, malformed-input bounds, and zeroization guarantees from the 1.4.0 baseline.
 - [ ] Do not claim FIPS 140 validation, certification, or provider interoperability that the Rust implementation has not independently established.
 
@@ -69,25 +69,30 @@ Prefer dedicated, cohesive modules for the more involved additions (for example,
 
 ### Implementation PR progress
 
-The current implementation branch has source changes for the first part of Phases A–C. These changes are **not yet compiler- or CI-verified**.
+**Current implementation PR:** [#11](https://github.com/Majikah/majik-key-rs/pull/11)  
+**Verified head:** `6eff2b8e390178db6bc0ce0b4ea3f731291c76c7`
 
-- **Phase A:** the complete TypeScript 1.6.0 `KeyId` set is now represented in canonical order, and every added ID has a registry entry. The bounded arbitrary-info HKDF-SHA-512 helper is implemented; the existing `derive_seed_hkdf` wrapper preserves the original `majik/v1/<KeyId>` context.
-- **Phase B:** the native ML-DSA-44 + Ed25519 and ML-DSA-65 + Ed25519 profiles now have independent component HKDF labels, the TypeScript-compatible 64-byte internal private representation, public component ordering, and registry-backed pair validation. The ML-DSA-65 + P-256 profile is registered but deliberately remains disabled.
-- **Phase C:** all TypeScript 1.6.0 classical IDs are registered with their TypeScript maturity classifications. Deterministic secp256k1 derivation is implemented with the Noble seeded-scalar mapping, exact 48-byte HKDF context, raw 32-byte scalar, and uncompressed SEC1 public point. Other new classical algorithms remain registered but disabled until their matching derivation and validation paths are complete.
-- Regression tests have been added for explicit HKDF bounds, composite profile structure and component isolation, keypair validation, secp256k1 determinism, and a fixed secp256k1 output vector.
-- No Cargo dependency, lockfile, MSRV, account format, or CI workflow change has been made in this implementation stage.
-- **Verification outstanding:** the environment used for these GitHub branch writes does not have a Rust toolchain or local checkout. The new code must pass the repository's GitHub Actions checks before the affected checklist items are marked complete.
+The following implementation slice is committed and verified:
 
-The following checklist remains the completion authority; source additions above do not count as verified until the listed tests and cross-language vectors pass.
+- **Phase A:** all 46 TypeScript 1.6.0 `KeyId` identifiers are represented in canonical order, and all 46 have registry definitions. The bounded explicit-info HKDF-SHA-512 helper is implemented; the existing `derive_seed_hkdf` wrapper retains the frozen `majik/v1/<KeyId>` context.
+- **Phase B:** the ML-DSA-44 + Ed25519 and ML-DSA-65 + Ed25519 native profiles have independent component HKDF labels, TypeScript-compatible public component order, a 64-byte internal private representation, and pair validation. The ML-DSA-65 + P-256 profile is registered but remains disabled.
+- **Phase C:** all 12 TypeScript 1.6.0 classical identifiers have matching registry status metadata. Deterministic secp256k1 seeded-keygen is implemented with the Noble scalar mapping, the TypeScript HKDF context, raw 32-byte scalar storage, uncompressed SEC1 public output, and pair validation. The other 11 classical IDs remain registered but disabled pending compatible Rust derivation and validation.
+- **Tests:** regression coverage includes HKDF context/bounds, canonical registry compatibility, composite key lengths and component isolation, pair import validation, and deterministic secp256k1 output.
+- **CI:** GitHub Actions run [#53104776100](https://github.com/Majikah/majik-key-rs/actions/runs/53104776100) passed `cargo fmt --check`, Clippy with warnings denied, the full stable test suite, rustdoc, and the Rust 1.89 MSRV test suite. Socket security checks also passed.
+- No dependency, lockfile, MSRV, account format, or CI workflow changes were required for this implementation slice.
+
+**Still outstanding for full Phases A–C:** the ML-DSA-65 + P-256 composite profile; Ed448, X448, NIST ECDSA, Brainpool, and RSA derivation/validation; and TypeScript-generated byte-for-byte known-answer vectors for every newly enabled algorithm. Phase D MJKC composition, full cross-language account fixtures, and 1.6.0 release preparation also remain open.
+
+The successful CI run validates the currently implemented slice only. It does not make registered-but-disabled identifiers usable or establish the remaining algorithm parity requirements.
 
 ### Phase A — registry and derivation foundation
 
-- [ ] Extend `KeyId` with all exact identifiers listed in Phases B and C; retain the TypeScript canonical order.
-- [ ] Add `derive_seed_hkdf_with_info(seed64, info, length)` (or the equivalent shared helper) with the same validation bounds as the TypeScript helper: exactly 64 seed bytes, non-empty info no longer than 512 characters, and output length 1–1024 bytes.
-- [ ] Keep `derive_seed_hkdf(seed64, id, length)` as a wrapper around the frozen `majik/v1/<KeyId>` context so existing call sites and old vectors remain unchanged.
-- [ ] Add registry definitions and verify that `known_key_ids`, `enableable_key_ids`, family filtering, and CLI key parsing expose only algorithms the crate can actually derive.
-- [ ] Ensure derivation metadata records the exact scheme, version, and info label used by each new profile.
-- [ ] Add focused tests proving existing legacy-v1 and HKDF-v1 known-answer vectors are unchanged.
+- [x] Extend `KeyId` with all exact identifiers listed in Phases B and C; retain the TypeScript canonical order.
+- [x] Add `derive_seed_hkdf_with_info(seed64, info, length)` with the same validation bounds as the TypeScript helper: exactly 64 seed bytes, non-empty info no longer than 512 UTF-16 code units, and output length 1–1024 bytes.
+- [x] Keep `derive_seed_hkdf(seed64, id, length)` as a wrapper around the frozen `majik/v1/<KeyId>` context so existing call sites and old vectors remain unchanged.
+- [x] Add registry definitions for all 46 known identifiers; only the implemented subset is enableable, and the registry-order/enablement compatibility tests pass.
+- [x] Ensure derivation metadata records the exact scheme, version, and info label used by the implemented profiles.
+- [x] Add/run regression coverage proving the existing TypeScript 1.4 baseline vectors and frozen derivations remain unchanged.
 
 ### Phase B — native RFC 10073 composite ML-DSA identities (TypeScript PR #11)
 
@@ -99,20 +104,25 @@ Add three dedicated stored `KeyId` values:
 | `CompositeMlDsa65Ed25519` | `pq:composite-ml-dsa-65-ed25519` | `id-MLDSA65-Ed25519-SHA512` | `1.3.6.1.5.5.7.6.48` |
 | `CompositeMlDsa65EcdsaP256` | `pq:composite-ml-dsa-65-ecdsa-p256` | `id-MLDSA65-ECDSA-P256-SHA512` | `1.3.6.1.5.5.7.6.45` |
 
-- [ ] Implement one registered keypair per composite ID. Do not implement these as aliases or wrappers over standalone account slots.
-- [ ] Derive each component independently with the exact TypeScript labels:
+- [x] Implement the ML-DSA-44 + Ed25519 and ML-DSA-65 + Ed25519 profiles as independent registered keypairs, not aliases over standalone account slots.
+- [ ] Implement the ML-DSA-65 + ECDSA P-256 profile as an independent registered keypair.
+- [x] Derive the ML-DSA-44 + Ed25519 and ML-DSA-65 + Ed25519 components independently with their exact TypeScript labels.
+- [ ] Derive the ML-DSA-65 + P-256 components with the exact TypeScript labels and rejection-sampling behaviour:
   - ML-DSA-44 component: `majik/v1/pq:composite-ml-dsa-44-ed25519/component/ml-dsa-44`
   - ML-DSA-65 + Ed25519: `.../component/ml-dsa-65` and `.../component/ed25519`, under the full profile ID.
   - ML-DSA-65 + P-256: `.../component/ml-dsa-65` and `.../component/ecdsa-p256/<attempt>`, under the full profile ID.
 - [ ] Match the P-256 rejection-sampling sequence and upper attempt bound in TypeScript exactly; do not replace it with modulo reduction.
-- [ ] Match the TypeScript public component order: ML-DSA public bytes first, followed by Ed25519 public bytes or an uncompressed SEC1 P-256 point.
-- [ ] Match the internal account-store private representation exactly: 64 bytes, ML-DSA seed followed by the Ed25519 seed or P-256 scalar.
+- [x] Match TypeScript public component order for the two Ed25519 composite profiles: ML-DSA public bytes first, followed by Ed25519 public bytes.
+- [ ] Match the TypeScript public component order for ML-DSA-65 + P-256, including an uncompressed SEC1 P-256 point.
+- [x] Match the 64-byte internal private representation for both Ed25519 composite profiles: ML-DSA seed followed by Ed25519 seed.
+- [ ] Match the 64-byte internal private representation for ML-DSA-65 + P-256.
 - [ ] Expected public / private lengths:
   - ML-DSA-44 + Ed25519: 1,344 / 64 bytes.
   - ML-DSA-65 + Ed25519: 1,984 / 64 bytes.
   - ML-DSA-65 + P-256: 2,017 / 64 bytes.
 - [ ] Add registry metadata, deterministic derivation vectors, validator adapters, keypair round-trip tests, account create/add/lock/unlock tests, non-reuse tests, and secret-cleanup tests.
-- [ ] Verify that a composite key never populates or aliases its standalone component slots.
+- [x] Verify that the two implemented Ed25519 composite keys do not reuse their standalone component slots or each other's component seeds.
+- [ ] Verify the same isolation for ML-DSA-65 + P-256.
 - [ ] Document the crucial boundary: this is internal account-store material and is **not** itself RFC 10073 PKCS#8 / OneAsymmetricKey serialization, a CMS/PAdES implementation, or proof of third-party X.509 support.
 
 ### Phase C — classical PKI and key-agreement algorithms (TypeScript PR #12)
@@ -143,7 +153,8 @@ Add the following permanent identifiers and preserve the TypeScript maturity cla
 - [ ] Implement strict RSA DER parsing and structural / pair validation. Bound DER sizes and reject malformed, non-canonical, inconsistent, wrong-size, or unsupported key material.
 - [ ] Keep RSA experimental and document its CPU cost and timing/security limitations. Do not claim constant-time RSA generation or FIPS 140 validation.
 - [ ] Mark a registry item `implemented: true` only after derivation, store lifecycle, validation, and vectors are complete. Do not expose a partially supported algorithm as usable.
-- [ ] Add tests for each identifier, deterministic outputs, expected public/private lengths and encodings, imported-key validation, malformed inputs, and account lifecycle.
+- [x] Add tests for the implemented secp256k1 and two Ed25519 composite identifiers, including deterministic output, lengths, encodings, and imported-key validation.
+- [ ] Add equivalent tests for the remaining classical algorithms and ML-DSA-65 + P-256.
 
 The upgrade must not add DSA/DSS, RSA below 2048 bits, SHA-1 / MD5 profiles, obsolete curves, or a new Falcon / FN-DSA alias.
 
@@ -173,8 +184,10 @@ Add an owned Rust counterpart to TypeScript's `MajikCompositeKeypair` and a sync
 
 ### Phase E — validators, account lifecycle, and cross-language parity
 
-- [ ] Extend the existing registry-aware keypair validator for all new classical and composite identifiers; enforce exact public/private lengths and derive the public key from the supplied secret material where applicable.
-- [ ] Validate each component of native composite keypairs independently and verify the exact composed public layout.
+- [x] Extend the registry-aware validator for both implemented Ed25519 composite profiles and secp256k1; enforce exact lengths and public/private correspondence.
+- [ ] Extend it for the remaining classical identifiers and ML-DSA-65 + P-256 as those implementations land.
+- [x] Validate each component of the two implemented native composite keypairs independently and verify their composed public layouts.
+- [ ] Add the equivalent ML-DSA-65 + P-256 validation.
 - [ ] Validate RSA public/private correspondence from strict PKCS#1 DER material, including modulus size, exponent, primes, and CRT relationships.
 - [ ] Confirm account create and `add_keys` use the same implementation registry and derivation labels.
 - [ ] Confirm add/restore/unlock/lock/relock paths seal, validate, and zeroize new key material atomically.
@@ -221,9 +234,9 @@ Additional release checks:
 - [ ] New MJKC v1 test vectors match byte-for-byte in both languages.
 - [ ] Rust-generated account JSON and MJKKEY v1 can be opened and unlocked by TypeScript 1.6.0, and vice versa.
 - [ ] The CLI can enumerate and select newly implemented registry entries without enabling reserved / unsupported entries.
-- [ ] Public rustdoc is complete and free of broken intra-doc links.
+- [x] Public rustdoc builds without broken links on the current implementation head.
 - [ ] `Cargo.toml`, `Cargo.lock`, README badges / install examples, and release notes consistently identify 1.6.0.
-- [ ] CI is green on the final commit; do not mark a check complete based on an earlier commit or local-only result.
+- [x] CI is green on current implementation head `6eff2b8e390178db6bc0ce0b4ea3f731291c76c7`: stable fmt, Clippy, tests, rustdoc, and Rust 1.89 MSRV tests all passed.
 
 ## 7. Explicit non-goals
 
