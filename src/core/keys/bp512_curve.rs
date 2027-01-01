@@ -194,3 +194,57 @@ mod tests {
         assert_eq!(decoded, generator.to_affine());
     }
 }
+
+
+/// Derive an uncompressed SEC1 public point with a fixed-iteration
+/// conditional-swap-free Montgomery ladder. This avoids calling the backend's
+/// variable-time wNAF scalar multiplication for secret key material.
+pub(crate) fn public_key_from_scalar(scalar_bytes: &[u8]) -> Option<Vec<u8>> {
+    use elliptic_curve::subtle::{Choice, ConditionallySelectable};
+    use elliptic_curve::{CurveGroup, Group};
+    use elliptic_curve::sec1::ToSec1Point;
+
+    let _validated = SecretKey::from_slice(scalar_bytes).ok()?;
+    if scalar_bytes.len() != 64 {
+        return None;
+    }
+
+    let mut r0 = ProjectivePoint::IDENTITY;
+    let mut r1 = ProjectivePoint::generator();
+
+    for byte in scalar_bytes {
+        for bit in (0..8).rev() {
+            let choice = Choice::from((byte >> bit) & 1);
+            let sum = r0 + r1;
+            let doubled_r0 = r0.double();
+            let doubled_r1 = r1.double();
+
+            r0 = ProjectivePoint::conditional_select(&doubled_r0, &sum, choice);
+            r1 = ProjectivePoint::conditional_select(&sum, &doubled_r1, choice);
+        }
+    }
+
+    Some(r0.to_affine().to_sec1_point(false).as_bytes().to_vec())
+}
+
+#[cfg(test)]
+mod secret_scalar_multiplication_tests {
+    use super::public_key_from_scalar;
+
+    #[test]
+    fn fixed_iteration_ladder_matches_reference_scalar_two_point() {
+        let mut scalar = [0u8; 64];
+        scalar[63] = 2;
+        let public = public_key_from_scalar(&scalar).expect("valid scalar");
+        assert_eq!(
+            hex::encode(public),
+            concat!(
+                "04",
+                "9f4945f680edf9800a63285758f399b3d18d8141b8a18064a30d3035f4cb6581",
+                "957877f3a8f0f72597116e702915a4f4f698f404089a4cc5080447def02f4850",
+                "6d6b4b188b699c5649826b716292f29d149ce1238d3f1e0f5a2c366b03e5d1b2",
+                "fdf99bb1709c700fa5c3b602b0960cbf63a42e4181fd929ce269ad21be592e71"
+            )
+        );
+    }
+}
