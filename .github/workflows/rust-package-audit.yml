@@ -28,8 +28,17 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
       - name: Audit crate archive contents
         run: |
-          cargo package --list --locked | tee package-files.txt
-          ! grep -E '(^|/)(AGENTS\.md|CONTRIBUTING\.md|SECURITY\.md|FUNDING\.yaml|UPGRADE_PLAN_.*\.md|rust_interop_export\.rs)$' package-files.txt
+          cargo package --list --locked > "$RUNNER_TEMP/package-files.txt"
+          cat "$RUNNER_TEMP/package-files.txt"
+          ! grep -E '(^|/)(AGENTS\.md|CONTRIBUTING\.md|SECURITY\.md|FUNDING\.yaml|UPGRADE_PLAN_.*\.md|rust_interop_export\.rs)
+      - name: Upload package file list
+        uses: actions/upload-artifact@v4
+        with:
+          name: majik-key-rust-1.6.0-package-list
+          path: ${{ runner.temp }}/package-files.txt
+          if-no-files-found: error
+          retention-days: 3
+ "$RUNNER_TEMP/package-files.txt"
       - name: Upload package file list
         uses: actions/upload-artifact@v4
         with:
