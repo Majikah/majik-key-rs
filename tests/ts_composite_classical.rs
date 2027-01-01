@@ -1,7 +1,9 @@
 //! Regression coverage for TypeScript 1.6.0 composite and classical key derivation.
 
+use base64::{engine::general_purpose::STANDARD as B64, Engine as _};
 use majik_key::{algorithm, derive_key, enableable_key_ids, known_key_ids, KeyId, MajikKeypair};
-use serde_json::json;
+use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
 
 const TEST_SEED: [u8; 64] = [0x5a; 64];
 
@@ -226,4 +228,57 @@ fn rsa_2048_registry_dispatch_derives_pkcs1_material() {
         "RSA private material must be DER SEQUENCE"
     );
     assert!(enableable_key_ids().contains(&KeyId::Rsa2048));
+}
+
+
+#[test]
+fn all_new_algorithms_match_typescript_1_6_0_keypair_vectors() {
+    let fixture: Value = serde_json::from_str(include_str!(
+        "fixtures/ts-v1.6.0-derived-keypairs.sha256.json"
+    ))
+    .expect("valid TypeScript 1.6.0 keypair digest fixture");
+    assert_eq!(
+        fixture["sourceCommit"].as_str(),
+        Some("a3d04663525894e6a5195815e996ccaac206366f")
+    );
+    let seed = B64
+        .decode(fixture["seed"].as_str().expect("fixture seed"))
+        .expect("valid TypeScript vector seed");
+    assert_eq!(seed.as_slice(), &TEST_SEED);
+
+    let vectors = fixture["vectors"]
+        .as_array()
+        .expect("fixture vectors array");
+    assert_eq!(vectors.len(), 15);
+
+    for vector in vectors {
+        let label = vector["id"].as_str().expect("vector id");
+        let raw_id = vector["keyId"].as_str().expect("serialized KeyId");
+        let id = raw_id
+            .parse::<KeyId>()
+            .unwrap_or_else(|_| panic!("unknown TypeScript vector KeyId {raw_id}"));
+        let pair = derive_key(id, &seed)
+            .unwrap_or_else(|error| panic!("Rust derivation failed for {label}: {error}"));
+
+        assert_eq!(
+            pair.public_key.len(),
+            vector["publicLength"].as_u64().unwrap() as usize,
+            "{label} public length"
+        );
+        assert_eq!(
+            pair.secret_key.len(),
+            vector["secretLength"].as_u64().unwrap() as usize,
+            "{label} private length"
+        );
+        assert_eq!(
+            hex::encode(Sha256::digest(&pair.public_key)),
+            vector["publicSha256"].as_str().unwrap(),
+            "{label} public bytes differ from the TypeScript 1.6.0 reference"
+        );
+        assert_eq!(
+            hex::encode(Sha256::digest(&pair.secret_key[..])),
+            vector["secretSha256"].as_str().unwrap(),
+            "{label} private bytes differ from the TypeScript 1.6.0 reference"
+        );
+    }
 }
