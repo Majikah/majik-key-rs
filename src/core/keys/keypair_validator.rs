@@ -23,7 +23,8 @@ use zeroize::Zeroizing;
 
 use crate::core::error::{MajikKeyError, MajikKeyResult};
 use crate::core::keys::classical_extra::{
-    validate_brainpool_p256, validate_brainpool_p384, validate_ed448_pair, validate_x448_pair,
+    validate_brainpool_p256, validate_brainpool_p384, validate_brainpool_p512, validate_ed448_pair,
+    validate_x448_pair,
 };
 use crate::core::keys::key_id::KeyId;
 use crate::core::keys::registry::{enableable_key_ids, get_algorithm};
@@ -367,6 +368,7 @@ fn validate_for_id(id: KeyId, public: &[u8], private: &[u8]) -> bool {
         EcdsaP521 => validate_ecdsa_p521(public, private),
         EcdsaBrainpoolP256r1 => validate_brainpool_p256(public, private),
         EcdsaBrainpoolP384r1 => validate_brainpool_p384(public, private),
+        EcdsaBrainpoolP512r1 => validate_brainpool_p512(public, private),
         Rsa2048 => validate_rsa_keypair(public, private, 2048),
         Rsa3072 => validate_rsa_keypair(public, private, 3072),
         Rsa4096 => validate_rsa_keypair(public, private, 4096),
@@ -393,7 +395,7 @@ fn validate_for_id(id: KeyId, public: &[u8], private: &[u8]) -> bool {
         SlhDsaShake256f => validate_slh_shake_256f(public, private),
         // Rust intentionally cannot validate Falcon keys: this port does not
         // implement the Round-3 Falcon key format used by the TS implementation.
-        EcdsaBrainpoolP512r1 | Falcon512 | Falcon1024 | Hqc128 | Hqc192 | Hqc256 | FnDsa512
+        Falcon512 | Falcon1024 | Hqc128 | Hqc192 | Hqc256 | FnDsa512
         | FnDsa1024 | Lms => false,
     }
 }
