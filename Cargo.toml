@@ -61,8 +61,9 @@ p384 = { version = "0.14.0", default-features = false, features = ["arithmetic"]
 p521 = { version = "0.14.1", default-features = false, features = ["arithmetic"] }
 bp256 = { version = "0.14.0", default-features = false, features = ["arithmetic"] }
 bp384 = { version = "0.14.0", default-features = false, features = ["arithmetic"] }
-# Pinned to the 1.85-MSRV BSD-2-Clause release; newer 0.10.4x releases require Rust 1.95.
-confium-bp512 = { version = "=0.10.13", default-features = false, features = ["arithmetic"] }
+elliptic-curve = { version = "0.14.1", default-features = false, features = ["arithmetic", "sec1"] }
+primefield = "0.14"
+primeorder = { package = "nestler-primeorder", version = "=0.14.0-rc.15", default-features = false }
 ed448-goldilocks-plus = { version = "0.18.2", default-features = false, features = ["signing", "kex"] }
 
 # Variable-time big integer operations for the C2SP deterministic RSA profile.
