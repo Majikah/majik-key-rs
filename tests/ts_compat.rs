@@ -189,8 +189,7 @@ fn registry_order_and_enablement_match_typescript_1_6() {
     ];
     // The Rust port exposes these permanent IDs but deliberately has no
     // TypeScript-compatible implementation/validator for them yet.
-    const RUST_NOT_YET_IMPLEMENTED: [&str; 3] = [
-        "classic:ecdsa-brainpool-p512r1",
+    const RUST_NOT_YET_IMPLEMENTED: [&str; 2] = [
         "pq:falcon-512",
         "pq:falcon-1024",
     ];
