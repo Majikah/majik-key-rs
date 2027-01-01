@@ -19,7 +19,7 @@ The TypeScript implementation is the behavioural and serialization reference. Ru
 | TypeScript | [PR #12](https://github.com/Majikah/majik-key/pull/12) | Merged 2026-12-29. Adds classical PKI algorithms and the ordered MJKC keypair composition API; advances TypeScript to 1.6.0. |
 | TypeScript | `main:package.json` | Version is 1.6.0. This is the target state for this work. |
 | Rust | [PR #9](https://github.com/Majikah/majik-key-rs/pull/9) | Latest merged alignment pass; title records alignment with TypeScript 1.4.0. |
-| Rust | `master:Cargo.toml` | Version is 1.4.0. Current default branch is `master`. |
+| Rust | `master:Cargo.toml` | Version is 1.6.0 after merged PR #12 (2027-01-01). Current default branch is `master`. |
 
 Earlier TypeScript hardening and Rust parity work are part of the 1.4.0 baseline. This upgrade must preserve them; it must not replay or regress prior security, CLI, serialization, or Contact V2 work.
 
@@ -44,7 +44,7 @@ These are release-blocking constraints, not optional cleanup:
 - [x] Keep newly added keys optional. The four core keys remain the existing mandatory account baseline.
 - [x] Do not silently enable reserved or unsupported algorithms.
 - [ ] Preserve atomic lock/unlock, key ownership, passphrase verification, provenance checks, malformed-input bounds, and zeroization guarantees from the 1.4.0 baseline.
-- [ ] Do not claim FIPS 140 validation, certification, or provider interoperability that the Rust implementation has not independently established.
+- [x] Do not claim FIPS 140 validation, certification, or provider interoperability that the Rust implementation has not independently established; README, release notes, and security boundaries make no such claim.
 
 No account-file format version bump is expected: the new keys are additional registry entries stored through the existing account-entry mechanism. MJKKEY v1 framing remains unchanged.
 
@@ -73,7 +73,7 @@ Prefer dedicated, cohesive modules for the more involved additions (for example,
 **Branch:** `feat/rust-1.6.0-finalize-d-f`  
 **Merged A–C baseline:** `77e28baaa8d218dc31b2430ae5811928e8367737`
 
-Phases A–C were merged in PR #11. PR #12 implements MJKC v1 composition, extends standalone keypair and account lifecycle tests, and prepares the crate and documentation for the 1.6.0 release. The PR remains draft while the final CI run and the explicitly identified TypeScript↔Rust container-level release gates are outstanding.
+Phases A–C were merged in PR #11. Phases D–F were merged in PR #12 on 2027-01-01 (merge commit `c37ab95a7edba780349dbbd75c0663201911f93a`). The 1.6.0 implementation and package-preparation checklist is complete. Final stable and Rust 1.89 MSRV CI passed on the merged PR head in [run #53136480008](https://github.com/Majikah/majik-key-rs/actions/runs/53136480008); crate archive contents passed [audit #53136219676](https://github.com/Majikah/majik-key-rs/actions/runs/53136219676).
 
 The implementation for Phases A–C is complete and has passed cross-language keypair verification:
 
@@ -88,7 +88,7 @@ The implementation for Phases A–C is complete and has passed cross-language ke
 
 **Security boundaries:** RSA remains experimental because its big-integer generation and validation are variable-time. Ed448/X448 are marked experimental in the Rust registry because the selected provider is not independently audited. Brainpool P-512 uses an attributed in-tree curve adaptation; third-party licensing details are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). No FIPS 140 validation or independent cryptographic audit is claimed. See [KEY_ALGORITHM_PROFILES_1.6.0.md](KEY_ALGORITHM_PROFILES_1.6.0.md) for exact encodings and profile limitations.
 
-Phases A–C are complete and merged in PR #11. PR #12 now implements the Rust MJKC v1 composition API, adds Rust byte-array JSON/Base64 JSON/CBOR tests for all fifteen new classical and native composite profiles, expands the full profile account lifecycle to cover JSON and MJKKEY v1 round trips, and updates the package metadata and public documentation to 1.6.0. Container-level TypeScript↔Rust MJKC and account JSON/MJKKEY fixtures are not yet available, and dedicated low-level temporary-secret wipe observation plus broader adversarial account-import tests remain open. The 1.6.0 release is therefore prepared in source but is not yet ready to publish.
+Phases A–F are complete and merged. The Rust 1.6.0 registry, derivation, native composites, classical algorithms, ordered MJKC v1 composition, validators, lifecycle/serialization coverage, two-way TypeScript↔Rust account JSON and MJKKEY v1 interoperability, public documentation, Cargo metadata, and package contents are implemented and verified. Dedicated scratch-buffer wipe-observation tests, additional stale-handle/general adversarial import coverage, and a few 1.4.0 compatibility invariants remain explicitly tracked above; they are not represented as completed. The crate has not been published to crates.io.
 
 ### Phase A — registry and derivation foundation
 
@@ -192,7 +192,7 @@ The algorithm-specific validators and keypair derivation vectors from Phases A�
 - [ ] Extend general adversarial coverage for unsupported account entries, duplicate IDs, and remaining account import/restore boundaries.
 ### Phase F — documentation and 1.6.0 release preparation
 
-Source and documentation preparation is implemented in PR #12. Publishing remains blocked on the cross-language release gates below.
+Source, documentation, and crate-package preparation are implemented and merged in PR #12. Two-way TypeScript↔Rust interoperability and the crate archive file list are verified. The source package is version 1.6.0 but has not been published to crates.io.
 
 - [x] Update the README algorithm matrix, installation version, quick-start key selection, registry explanation, and API overview for 1.6.0 and MJKC.
 - [x] Add public rustdoc/JSDoc-equivalent API documentation for the new Rust MJKC public types, enum, methods, parameters, return values, errors, and secret-handling behavior.
@@ -230,7 +230,7 @@ Additional release checks:
 - [x] CLI `keys --supported --json` lists all 15 newly implemented classical/native-composite profiles and excludes unimplemented Falcon and reserved FN-DSA; existing CLI generation/import tests exercise selecting `pq:ml-kem-512` by alias.
 - [x] Public rustdoc builds without broken links on the current implementation head.
 - [x] `Cargo.toml`, `Cargo.lock`, README install examples, and release notes consistently identify 1.6.0.
-- [x] Rust CI and Rust 1.89 MSRV tests passed with the new TypeScript account/MJKKEY fixtures in run [#53134880281](https://github.com/Majikah/majik-key-rs/actions/runs/53134880281). Final post-cleanup PR head CI is the final acceptance check.
+- [x] Final post-cleanup CI on the exact merged PR head passed stable formatting, strict Clippy, the full locked test suite, rustdoc, and Rust 1.89 MSRV tests in [run #53136480008](https://github.com/Majikah/majik-key-rs/actions/runs/53136480008).
 
 ## 7. Explicit non-goals
 
@@ -247,4 +247,4 @@ Those belong in their respective protocol / signature / X.509 layers and require
 
 ## 8. Completion rule
 
-PR #12 completes the planned Phase D–F implementation and release preparation. Two-way account-format interoperability and the MJKC byte contract are now verified by TypeScript-generated fixtures. Dedicated low-level scratch-buffer wipe-observation tests and additional stale-handle/general adversarial account-import cases remain follow-up hardening; they are not represented as completed or as evidence of an independent security audit. Keep the crate unpublished until the final PR head CI passes and the release is independently reviewed.
+PR #12 is merged on 2027-01-01 as `c37ab95a7edba780349dbbd75c0663201911f93a`. Phases A–F for Rust 1.6.0 are complete; the final merged-head CI and package-content audit passed. Two-way TypeScript↔Rust account JSON/MJKKEY v1 compatibility and MJKC encoding were verified by generated fixtures. Dedicated low-level scratch-buffer wipe-observation tests, additional stale-handle/general adversarial account-import cases, and the unchecked 1.4.0 forward-compatibility invariants above remain follow-up hardening/compatibility work. They are not represented as complete and no independent cryptographic audit is claimed. The Cargo package is prepared as 1.6.0 but has not been published to crates.io.
