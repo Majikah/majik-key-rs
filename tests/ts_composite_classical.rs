@@ -78,7 +78,7 @@ fn composite_ml_dsa44_ed25519_is_an_independent_registered_pair() {
     assert_keypair_imports(
         KeyId::CompositeMlDsa44Ed25519,
         &composite.public_key,
-        &composite.secret_key,
+        &composite.secret_key[..],
     );
 }
 
@@ -97,7 +97,7 @@ fn composite_ml_dsa65_ed25519_is_an_independent_registered_pair() {
     assert_keypair_imports(
         KeyId::CompositeMlDsa65Ed25519,
         &composite.public_key,
-        &composite.secret_key,
+        &composite.secret_key[..],
     );
 }
 
@@ -132,6 +132,6 @@ fn secp256k1_seeded_keygen_is_deterministic_and_validates_uncompressed_sec1() {
     assert_keypair_imports(
         KeyId::EcdsaSecp256k1,
         &first.public_key,
-        &first.secret_key,
+        &first.secret_key[..],
     );
 }
