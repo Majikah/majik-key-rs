@@ -76,6 +76,94 @@ fn creation_registry_accessors_and_metadata_match_the_account() {
 }
 
 #[test]
+fn phase_b_c_classical_and_composite_keys_roundtrip_through_account_lifecycle() {
+    // Exercise the new algorithms through both account creation and add_keys.
+    // The account is locked while adding so the sealed-store mutation path is covered.
+    let mut key = create(&[KeyId::MlDsa65, KeyId::EcdsaP256]);
+    let initial_public = key.get_public_key(KeyId::EcdsaP256).unwrap();
+
+    key.lock();
+    let additional = [
+        KeyId::Ed448,
+        KeyId::X448,
+        KeyId::EcdsaP384,
+        KeyId::EcdsaP521,
+        KeyId::EcdsaSecp256k1,
+        KeyId::EcdsaBrainpoolP256r1,
+        KeyId::EcdsaBrainpoolP384r1,
+        KeyId::EcdsaBrainpoolP512r1,
+        KeyId::Rsa2048,
+        KeyId::CompositeMlDsa65EcdsaP256,
+    ];
+    let added = key.add_keys(&additional, MNEMONIC, PASSPHRASE).unwrap();
+    assert_eq!(added.len(), additional.len());
+    for id in additional {
+        assert!(added.contains(&id), "add_keys must include {id}");
+    }
+    assert!(key.is_locked());
+    assert!(key.get_private_key(KeyId::Rsa2048).is_err());
+
+    key.unlock(PASSPHRASE).unwrap();
+    assert_eq!(key.get_public_key(KeyId::EcdsaP256).unwrap(), initial_public);
+
+    let composite_public = key
+        .get_public_key(KeyId::CompositeMlDsa65EcdsaP256)
+        .unwrap();
+    let composite_private = key
+        .get_private_key(KeyId::CompositeMlDsa65EcdsaP256)
+        .unwrap();
+    assert_eq!(composite_public.len(), 2017);
+    assert_eq!(composite_private.len(), 64);
+    assert_eq!(composite_public[1952], 0x04);
+    assert_ne!(
+        &composite_public[..1952],
+        key.get_public_key(KeyId::MlDsa65).unwrap().as_slice(),
+        "the composite ML-DSA component must not reuse the standalone account slot"
+    );
+    assert_ne!(
+        &composite_public[1952..],
+        key.get_public_key(KeyId::EcdsaP256).unwrap().as_slice(),
+        "the composite P-256 component must not reuse the standalone account slot"
+    );
+    assert_ne!(
+        &composite_private[32..],
+        key.get_private_key(KeyId::EcdsaP256).unwrap().as_slice(),
+        "the composite P-256 scalar must have its own domain-separated label"
+    );
+
+    for (id, public_len, private_len) in [
+        (KeyId::Ed448, 57, 57),
+        (KeyId::X448, 56, 56),
+        (KeyId::EcdsaP384, 97, 48),
+        (KeyId::EcdsaP521, 133, 66),
+        (KeyId::EcdsaSecp256k1, 65, 32),
+        (KeyId::EcdsaBrainpoolP256r1, 65, 32),
+        (KeyId::EcdsaBrainpoolP384r1, 97, 48),
+        (KeyId::EcdsaBrainpoolP512r1, 129, 64),
+    ] {
+        assert_eq!(key.get_public_key(id).unwrap().len(), public_len, "{id}");
+        assert_eq!(key.get_private_key(id).unwrap().len(), private_len, "{id}");
+    }
+    assert!(key.get_public_key(KeyId::Rsa2048).unwrap().len() > 250);
+    assert!(key.get_private_key(KeyId::Rsa2048).unwrap().len() > 1_000);
+
+    let before = secret_snapshot(&key);
+    let json = key.to_json_with(&MajikKeyToJsonOptions { legacy: false });
+    let encoded = serde_json::to_string(&json).unwrap();
+    let mut restored = MajikKey::from_json_str(&encoded).unwrap();
+    assert!(restored.is_locked());
+    assert_eq!(restored.available_keys(None), key.available_keys(None));
+    restored.unlock(PASSPHRASE).unwrap();
+    assert_eq!(secret_snapshot(&restored), before);
+
+    restored.lock();
+    assert!(restored.is_locked());
+    for id in additional {
+        assert!(restored.get_private_key(id).is_err(), "{id} must be inaccessible while locked");
+    }
+}
+
+#[test]
 fn lock_unlock_and_verify_are_atomic() {
     let mut key = create(&[KeyId::Eth, KeyId::Btc]);
     let before = secret_snapshot(&key);
