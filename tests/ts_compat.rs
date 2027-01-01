@@ -207,7 +207,7 @@ fn registry_order_and_enablement_match_typescript_1_6() {
     ];
 
     let all_ids: Vec<&str> = KeyId::ALL.iter().map(|id| id.as_str()).collect();
-    assert_eq!(all_ids, TS_16_ALL_IDS);
+    assert_eq!(all_ids, TS_16_ALL_IDS.to_vec());
     for id in KeyId::ALL {
         assert_eq!(KeyId::parse(id.as_str()), Some(*id));
         // Every recognized ID must have exactly one registry definition.
