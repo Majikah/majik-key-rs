@@ -59,9 +59,7 @@ fn registry_knows_all_type_script_1_6_0_classical_and_composite_ids() {
         assert!(algorithm(id).implemented, "{id} should be implemented");
         assert!(enableable_key_ids().contains(&id));
     }
-    for id in [
-        KeyId::EcdsaBrainpoolP512r1,
-    ] {
+    for id in [KeyId::EcdsaBrainpoolP512r1] {
         assert!(
             !algorithm(id).implemented,
             "{id} must remain disabled until implemented"
@@ -224,7 +222,13 @@ fn rsa_2048_registry_dispatch_derives_pkcs1_material() {
     let pair = derive_key(KeyId::Rsa2048, &TEST_SEED).unwrap();
     assert!(pair.public_key.len() > 250);
     assert!(pair.secret_key.len() > 1_000);
-    assert!(pair.public_key[0] == 0x30, "RSA public material must be DER SEQUENCE");
-    assert!(pair.secret_key[0] == 0x30, "RSA private material must be DER SEQUENCE");
+    assert!(
+        pair.public_key[0] == 0x30,
+        "RSA public material must be DER SEQUENCE"
+    );
+    assert!(
+        pair.secret_key[0] == 0x30,
+        "RSA private material must be DER SEQUENCE"
+    );
     assert!(enableable_key_ids().contains(&KeyId::Rsa2048));
 }
