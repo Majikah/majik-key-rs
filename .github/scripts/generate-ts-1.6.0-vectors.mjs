@@ -47,7 +47,7 @@ const output = {
 };
 writeFileSync(
   "tests/fixtures/ts-v1.6.0-derived-keypairs.json",
-  `${JSON.stringify(output, null, 2)}\\n`,
+  JSON.stringify(output, null, 2) + String.fromCharCode(10),
 );
 console.log(
   `Generated ${vectors.length} TypeScript 1.6.0 keypair vectors in tests/fixtures/ts-v1.6.0-derived-keypairs.json`,
