@@ -299,4 +299,84 @@ mod tests {
             "00f139b6a83e285af1dbb060addd889715d4ff23c6747a998687ac7b01a44215aa55fb22810a9aabdc03bde51e9a9b91cdf0af16af281633bcae804cf98d45e47c7a"
         );
     }
+
+    fn read_der<'a>(bytes: &'a [u8], offset: usize, tag: u8) -> (&'a [u8], usize) {
+        assert!(offset + 2 <= bytes.len());
+        assert_eq!(bytes[offset], tag);
+        let mut cursor = offset + 1;
+        let first = bytes[cursor];
+        cursor += 1;
+        let length = if first & 0x80 == 0 {
+            first as usize
+        } else {
+            let count = (first & 0x7f) as usize;
+            assert!((1..=4).contains(&count));
+            assert!(cursor + count <= bytes.len());
+            let mut length = 0usize;
+            for _ in 0..count {
+                length = length * 256 + bytes[cursor] as usize;
+                cursor += 1;
+            }
+            length
+        };
+        let end = cursor.checked_add(length).expect("DER length overflow");
+        assert!(end <= bytes.len());
+        (&bytes[cursor..end], end)
+    }
+
+    fn extract_pkcs8_ec_scalar(pkcs8: &[u8]) -> Vec<u8> {
+        let (outer, outer_end) = read_der(pkcs8, 0, 0x30);
+        assert_eq!(outer_end, pkcs8.len());
+        let (_, version_end) = read_der(outer, 0, 0x02);
+        let (_, algorithm_end) = read_der(outer, version_end, 0x30);
+        let (private_octets, octet_end) = read_der(outer, algorithm_end, 0x04);
+        assert_eq!(octet_end, outer.len());
+
+        let (ec_private, ec_end) = read_der(private_octets, 0, 0x30);
+        assert_eq!(ec_end, private_octets.len());
+        let (_, ec_version_end) = read_der(ec_private, 0, 0x02);
+        let (scalar, _) = read_der(ec_private, ec_version_end, 0x04);
+        scalar.to_vec()
+    }
+
+    #[test]
+    fn c2sp_ecdsa_matches_typescript_pkcs8_known_answer_vectors() {
+        use base64::engine::general_purpose::STANDARD;
+        use base64::Engine as _;
+        use serde_json::Value;
+
+        let fixture: Value = serde_json::from_str(include_str!(
+            "../../../tests/fixtures/classical-ecdsa-c2sp.vectors.json"
+        ))
+        .expect("valid TypeScript ECDSA vector fixture");
+
+        for vector in fixture["vectors"].as_array().expect("vectors array") {
+            let curve = vector["curve"].as_str().expect("curve string");
+            let profile = match curve {
+                "secp256r1" => P256,
+                "secp384r1" => P384,
+                "secp521r1" => P521,
+                _ => panic!("unexpected TypeScript ECDSA curve: {curve}"),
+            };
+            let seed = STANDARD
+                .decode(vector["seed"].as_str().expect("seed string"))
+                .expect("valid base64 seed");
+            let pkcs8 = STANDARD
+                .decode(
+                    vector["privateKeyPkcs8"]
+                        .as_str()
+                        .expect("PKCS#8 string"),
+                )
+                .expect("valid base64 PKCS#8");
+
+            let expected_scalar = extract_pkcs8_ec_scalar(&pkcs8);
+            let actual_scalar = deterministic_ecdsa_scalar(&seed, profile).unwrap();
+            assert_eq!(
+                actual_scalar.as_slice(),
+                expected_scalar.as_slice(),
+                "{curve} scalar must match TypeScript C2SP vector"
+            );
+        }
+    }
+
 }
