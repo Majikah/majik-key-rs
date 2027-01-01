@@ -48,6 +48,9 @@ use crate::core::crypto::crypto_provider::{derive_ed25519_from_seed, MlKemKeypai
 use crate::core::error::{MajikKeyError, MajikKeyResult};
 use crate::core::keys::c2sp::derive_nist_ecdsa;
 use crate::core::keys::classical::derive_secp256k1;
+use crate::core::keys::classical_extra::{
+    derive_brainpool_p256, derive_brainpool_p384, derive_ed448, derive_x448,
+};
 use crate::core::keys::hkdf_recipe::{derive_seed_hkdf, derive_seed_hkdf_with_info};
 use crate::core::keys::key_id::KeyId;
 use ed25519_dalek::SigningKey as Ed25519SigningKey;
@@ -387,6 +390,10 @@ pub fn is_derivable(id: KeyId) -> bool {
         id,
         X25519
             | Ed25519
+            | Ed448
+            | X448
+            | EcdsaBrainpoolP256r1
+            | EcdsaBrainpoolP384r1
             | CompositeMlDsa44Ed25519
             | CompositeMlDsa65Ed25519
             | EcdsaSecp256k1
@@ -423,6 +430,31 @@ pub fn derive_key(id: KeyId, seed64: &[u8]) -> MajikKeyResult<DerivedKeypair> {
     match id {
         X25519 => derive_x25519(seed64),
         Ed25519 => derive_ed25519(seed64),
+        Ed448 | X448 => {
+            let (public_key, secret_key) = if id == Ed448 {
+                derive_ed448(seed64)?
+            } else {
+                derive_x448(seed64)?
+            };
+            Ok(DerivedKeypair {
+                public_key,
+                secret_key,
+            })
+        }
+        EcdsaBrainpoolP256r1 => {
+            let (public_key, secret_key) = derive_brainpool_p256(seed64)?;
+            Ok(DerivedKeypair {
+                public_key,
+                secret_key,
+            })
+        }
+        EcdsaBrainpoolP384r1 => {
+            let (public_key, secret_key) = derive_brainpool_p384(seed64)?;
+            Ok(DerivedKeypair {
+                public_key,
+                secret_key,
+            })
+        }
         CompositeMlDsa44Ed25519 => derive_composite_ml_dsa_44_ed25519(seed64),
         CompositeMlDsa65Ed25519 => derive_composite_ml_dsa_65_ed25519(seed64),
         CompositeMlDsa65EcdsaP256 => derive_composite_ml_dsa_65_ecdsa_p256(seed64),
