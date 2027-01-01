@@ -65,6 +65,18 @@ key_ids! {
     // ── classic ──
     X25519 => "classic:x25519",
     Ed25519 => "classic:ed25519",
+    Ed448 => "classic:ed448",
+    X448 => "classic:x448",
+    EcdsaP256 => "classic:ecdsa-p256",
+    EcdsaP384 => "classic:ecdsa-p384",
+    EcdsaP521 => "classic:ecdsa-p521",
+    EcdsaSecp256k1 => "classic:ecdsa-secp256k1",
+    EcdsaBrainpoolP256r1 => "classic:ecdsa-brainpool-p256r1",
+    EcdsaBrainpoolP384r1 => "classic:ecdsa-brainpool-p384r1",
+    EcdsaBrainpoolP512r1 => "classic:ecdsa-brainpool-p512r1",
+    Rsa2048 => "classic:rsa-2048",
+    Rsa3072 => "classic:rsa-3072",
+    Rsa4096 => "classic:rsa-4096",
 
     // ── pq: KEM (FIPS 203) ──
     MlKem512 => "pq:ml-kem-512",
@@ -78,7 +90,13 @@ key_ids! {
 
     // ── pq: signatures (FIPS 204) ──
     MlDsa44 => "pq:ml-dsa-44",
+    /// RFC 10073 ML-DSA-44 + Ed25519 composite key.
+    CompositeMlDsa44Ed25519 => "pq:composite-ml-dsa-44-ed25519",
     MlDsa65 => "pq:ml-dsa-65",
+    /// RFC 10073 ML-DSA-65 + Ed25519 composite key.
+    CompositeMlDsa65Ed25519 => "pq:composite-ml-dsa-65-ed25519",
+    /// RFC 10073 ML-DSA-65 + ECDSA P-256 composite key.
+    CompositeMlDsa65EcdsaP256 => "pq:composite-ml-dsa-65-ecdsa-p256",
     MlDsa87 => "pq:ml-dsa-87",
 
     // ── pq: signatures (FIPS 205, stateless hash-based) ──
@@ -99,19 +117,19 @@ key_ids! {
     Falcon512 => "pq:falcon-512",
     Falcon1024 => "pq:falcon-1024",
 
-    // ── pq: FN-DSA (FIPS 206) — RESERVED until the standard is final ──
+    // ── pq: FN-DSA (FIPS 206) — RESERVED until finalization ──
     FnDsa512 => "pq:fn-dsa-512",
     FnDsa1024 => "pq:fn-dsa-1024",
 
-    // ── pq: stateful hash-based (NIST SP 800-208) — NOT SUPPORTED ──
+    // ── pq: stateful hash-based — NOT SUPPORTED ──
     Lms => "pq:lms",
 
     // ── web3 ──
-    /// Majik domain-separated path `m/84'/1971'/0'/0/0` (legacy default).
+    /// Majik domain-separated path (legacy default).
     Btc => "web3:btc",
-    /// Standard BIP-44 `m/44'/60'/0'/0/0`.
+    /// Standard BIP-44 Ethereum path.
     Eth => "web3:eth",
-    /// Derived view over `classic:ed25519`.
+    /// Derived view over classic:ed25519.
     Sol => "web3:sol",
 }
 
