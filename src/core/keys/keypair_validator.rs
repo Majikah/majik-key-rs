@@ -135,7 +135,7 @@ fn validate_ecdsa_p384(public: &[u8], private: &[u8]) -> bool {
         return false;
     };
     use p384::elliptic_curve::sec1::ToSec1Point;
-    equal_bytes(public, secret.public_key().to_encoded_point(false).as_bytes())
+    equal_bytes(public, secret.public_key().to_sec1_point(false).as_bytes())
 }
 
 fn validate_ecdsa_p521(public: &[u8], private: &[u8]) -> bool {
@@ -146,7 +146,7 @@ fn validate_ecdsa_p521(public: &[u8], private: &[u8]) -> bool {
         return false;
     };
     use p521::elliptic_curve::sec1::ToSec1Point;
-    equal_bytes(public, secret.public_key().to_encoded_point(false).as_bytes())
+    equal_bytes(public, secret.public_key().to_sec1_point(false).as_bytes())
 }
 
 fn validate_composite_ml_dsa_65_ecdsa_p256(public: &[u8], private: &[u8]) -> bool {
@@ -160,10 +160,10 @@ fn validate_composite_ml_dsa_65_ecdsa_p256(public: &[u8], private: &[u8]) -> boo
     let Ok(secret) = p256::SecretKey::from_slice(&scalar) else {
         return false;
     };
-    use p256::elliptic_curve::sec1::ToEncodedPoint;
+    use p256::elliptic_curve::sec1::ToSec1Point;
     let (ml_public, ml_secret) = fips204::ml_dsa_65::KG::keygen_from_seed(ml_seed);
     let _ml_secret = Zeroizing::new(ml_secret.into_bytes());
-    let classical_public = secret.public_key().to_encoded_point(false);
+    let classical_public = secret.public_key().to_sec1_point(false);
     equal_bytes(&public[..1952], &ml_public.into_bytes())
         && equal_bytes(&public[1952..], classical_public.as_bytes())
 }
