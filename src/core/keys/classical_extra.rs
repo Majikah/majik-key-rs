@@ -125,9 +125,9 @@ pub(crate) fn derive_brainpool_p512(
         "aadd9db8dbe9c48b3fd4e6ae33c9fc07cb308db3b3c9d20ed6639cca70330870553e5c414ca92619418661197fac10471db1d381085ddaddb58796829ca90069",
         64,
     )?;
-    let secret = confium_bp512::SecretKey::from_slice(&scalar)
+    let secret = crate::core::keys::bp512_curve::SecretKey::from_slice(&scalar)
         .map_err(|_| MajikKeyError::crypto("Invalid Brainpool P-512 scalar"))?;
-    use confium_bp512::elliptic_curve::sec1::ToSec1Point;
+    use elliptic_curve::sec1::ToSec1Point;
     let public = secret.public_key().to_sec1_point(false).as_bytes().to_vec();
     Ok((public, scalar))
 }
