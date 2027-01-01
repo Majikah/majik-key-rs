@@ -1,4 +1,5 @@
 //! Temporary exporter for Rust → TypeScript 1.6.0 interop fixture generation.
+//! The JSON records the exact registry derivation metadata used by the Rust import validator.
 //!
 //! Run with:
 //! cargo test --test rust_interop_export -- --ignored --nocapture
