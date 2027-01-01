@@ -53,6 +53,7 @@ use crate::core::keys::classical_extra::{
 };
 use crate::core::keys::hkdf_recipe::{derive_seed_hkdf, derive_seed_hkdf_with_info};
 use crate::core::keys::key_id::KeyId;
+use crate::core::keys::rsa_c2sp::derive_rsa_keypair;
 use ed25519_dalek::SigningKey as Ed25519SigningKey;
 
 // ── frozen legacy-v1 recipe constants (do not "tidy" these) ──
@@ -401,6 +402,9 @@ pub fn is_derivable(id: KeyId) -> bool {
             | EcdsaP384
             | EcdsaP521
             | CompositeMlDsa65EcdsaP256
+            | Rsa2048
+            | Rsa3072
+            | Rsa4096
             | MlKem512
             | MlKem768
             | MlKem1024
@@ -450,6 +454,13 @@ pub fn derive_key(id: KeyId, seed64: &[u8]) -> MajikKeyResult<DerivedKeypair> {
         }
         EcdsaBrainpoolP384r1 => {
             let (public_key, secret_key) = derive_brainpool_p384(seed64)?;
+            Ok(DerivedKeypair {
+                public_key,
+                secret_key,
+            })
+        }
+        Rsa2048 | Rsa3072 | Rsa4096 => {
+            let (public_key, secret_key) = derive_rsa_keypair(seed64, id)?;
             Ok(DerivedKeypair {
                 public_key,
                 secret_key,
