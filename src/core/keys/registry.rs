@@ -22,7 +22,7 @@ fn hkdf(id: KeyId) -> KeyDerivation {
     }
 }
 
-fn hkdf_with_info(id: KeyId, info: &str, note: &str) -> KeyDerivation {
+fn hkdf_with_info(_id: KeyId, info: &str, note: &str) -> KeyDerivation {
     KeyDerivation {
         scheme: "hkdf-sha512-v1".into(),
         version: 1,
