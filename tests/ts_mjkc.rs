@@ -33,8 +33,7 @@ fn read_component_id(bytes: &[u8], mut offset: usize) -> (String, usize) {
     offset += 2;
     let id = String::from_utf8(bytes[offset..offset + id_len].to_vec()).unwrap();
     offset += id_len;
-    let material_len =
-        u32::from_be_bytes(bytes[offset..offset + 4].try_into().unwrap()) as usize;
+    let material_len = u32::from_be_bytes(bytes[offset..offset + 4].try_into().unwrap()) as usize;
     offset += 4 + material_len;
     (id, offset)
 }
