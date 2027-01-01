@@ -1,0 +1,128 @@
+{
+  "source": "Majikah/majik-key TypeScript 1.6.0 reference implementation",
+  "sourceCommit": "a3d04663525894e6a5195815e996ccaac206366f",
+  "seed": "WlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWg==",
+  "digest": "sha256",
+  "vectors": [
+    {
+      "id": "Ed448",
+      "keyId": "classic:ed448",
+      "publicSha256": "459a9cbf45901e2c65f88338637eeea2b612077a150d04e86d3cbe6acc62090e",
+      "secretSha256": "d2e3327f8d423254a3cbdf6ed88c9948867380132adf1e3275b832ff20941e0e",
+      "publicLength": 57,
+      "secretLength": 57
+    },
+    {
+      "id": "X448",
+      "keyId": "classic:x448",
+      "publicSha256": "a31a25840d0ddd298ae3a641340fc8f2b5268f32fab320a4ee046703da08c12d",
+      "secretSha256": "2dadf75a2df647397f98685a8c36d6d69b6869725a00436a767686a5c1eb9571",
+      "publicLength": 56,
+      "secretLength": 56
+    },
+    {
+      "id": "EcdsaP256",
+      "keyId": "classic:ecdsa-p256",
+      "publicSha256": "c552d773079eed3f0ba19484d9b2efc5996f999bb2ab42f98362760836b9a10e",
+      "secretSha256": "d18a9171de3c2743cb56e80344740c39ee199aa9bf063cb46d1573cf730de581",
+      "publicLength": 65,
+      "secretLength": 32
+    },
+    {
+      "id": "EcdsaP384",
+      "keyId": "classic:ecdsa-p384",
+      "publicSha256": "abcfafd55edafdc0349bc14e7417cbd1de3b5d8cf9c633e828564c1011793c3d",
+      "secretSha256": "932652607b207c4085387cb50870b93c163c2e77f4a96f024242e9d8e4504312",
+      "publicLength": 97,
+      "secretLength": 48
+    },
+    {
+      "id": "EcdsaP521",
+      "keyId": "classic:ecdsa-p521",
+      "publicSha256": "120d86f35748a290bcb6877610e553ba838493d6341538595fff9c17c8ac1076",
+      "secretSha256": "b4e33a406cccdde41c819a6a35a638314d2bf86afd3fd481edaa297ea8a3f37f",
+      "publicLength": 133,
+      "secretLength": 66
+    },
+    {
+      "id": "EcdsaSecp256k1",
+      "keyId": "classic:ecdsa-secp256k1",
+      "publicSha256": "28adc7685fc7a0caa1e19e9bc083e226d18f3fae3175fed17b2b642bf3656639",
+      "secretSha256": "5e7eedbc8e492d093bc5f6fa0659797fc7ef6cb5de0de817f68ca91afca8914d",
+      "publicLength": 65,
+      "secretLength": 32
+    },
+    {
+      "id": "EcdsaBrainpoolP256r1",
+      "keyId": "classic:ecdsa-brainpool-p256r1",
+      "publicSha256": "fabc8d93fe9ff397e1a843507e8fa1d01f659012444601484a3d06ae24c0a29e",
+      "secretSha256": "33f122931ce2bcf87acc401889016c39c44379523c88702b0b471fbf439507c2",
+      "publicLength": 65,
+      "secretLength": 32
+    },
+    {
+      "id": "EcdsaBrainpoolP384r1",
+      "keyId": "classic:ecdsa-brainpool-p384r1",
+      "publicSha256": "0989d7468041976768ecb405db506a175131a83041ced0558bb427c4dfa4e8d6",
+      "secretSha256": "03e65884f63edcebc6729c0bf905e7db5cae034814386bdc62510139bafa0bd7",
+      "publicLength": 97,
+      "secretLength": 48
+    },
+    {
+      "id": "EcdsaBrainpoolP512r1",
+      "keyId": "classic:ecdsa-brainpool-p512r1",
+      "publicSha256": "f7239b15cda1142283ddb5b44aec3770946267146d302df574d1b6117eafd869",
+      "secretSha256": "54582afe7a5485e2c9b92a790e20623aeba822b56ec5966cfb5f89c486a19383",
+      "publicLength": 129,
+      "secretLength": 64
+    },
+    {
+      "id": "Rsa2048",
+      "keyId": "classic:rsa-2048",
+      "publicSha256": "cfc6531411bea1c746b9f96e24b21149e7308a7d6fd1fbccef0fb4964b0dfb59",
+      "secretSha256": "ad9f4558d3dee42dba5c63da45adcfa661f8213e62b16ce7b55bc14796248eec",
+      "publicLength": 270,
+      "secretLength": 1192
+    },
+    {
+      "id": "Rsa3072",
+      "keyId": "classic:rsa-3072",
+      "publicSha256": "54f565849d4c12a1dd299985323cde1e465562f0b6680570d14532f3e65ed88a",
+      "secretSha256": "52a4f642b52d3c27dd2b4e85c48bfb17e8caa99c1b86d33da211095c02209879",
+      "publicLength": 398,
+      "secretLength": 1766
+    },
+    {
+      "id": "Rsa4096",
+      "keyId": "classic:rsa-4096",
+      "publicSha256": "824e9ab4c61b15278b033d12538b8c12da17db636a58b601feeb19eea846cc4f",
+      "secretSha256": "ef49bf016a2ed491a095533b384bb26f044322f85b2a47b350b48d389d938d56",
+      "publicLength": 526,
+      "secretLength": 2350
+    },
+    {
+      "id": "CompositeMlDsa44Ed25519",
+      "keyId": "pq:composite-ml-dsa-44-ed25519",
+      "publicSha256": "4e9a4898ae9a7f50b1a02a6deef18b758476288dcfd24a4186c061468b445663",
+      "secretSha256": "dca9938c030f1046603c6b422a42ae8c46a95101c8360a26ec43a7b4e08ff864",
+      "publicLength": 1344,
+      "secretLength": 64
+    },
+    {
+      "id": "CompositeMlDsa65Ed25519",
+      "keyId": "pq:composite-ml-dsa-65-ed25519",
+      "publicSha256": "44b113f8406b1ffcdb823949cd0cc23947627e06431429582ded43da37e1fe57",
+      "secretSha256": "83579db37ac5e1859fb03646475c87663ab23d72dbc8179af620e109ba186139",
+      "publicLength": 1984,
+      "secretLength": 64
+    },
+    {
+      "id": "CompositeMlDsa65EcdsaP256",
+      "keyId": "pq:composite-ml-dsa-65-ecdsa-p256",
+      "publicSha256": "6412699edcda778e0304dd9eced7ba4a73a4787405d97d3d4bd24a3bc4798e87",
+      "secretSha256": "705b413458bfb5bdd73f485f6440677ac8cb6b357655969a7f65d0e3d89d9565",
+      "publicLength": 2017,
+      "secretLength": 64
+    }
+  ]
+}
