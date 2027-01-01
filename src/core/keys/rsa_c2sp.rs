@@ -219,19 +219,19 @@ fn validate_generated_rsa(components: &RsaPrivateComponents, bits: usize) -> boo
     components.modulus.bits() as usize == bits
         && components.public_exponent == BigUint::from(RSA_PUBLIC_EXPONENT)
         && &*components.prime1 * &*components.prime2 == components.modulus
-        && (&components.public_exponent * &*components.private_exponent) % &lambda
-            == BigUint::one()
+        && (&components.public_exponent * &*components.private_exponent) % &lambda == BigUint::one()
         && *components.exponent1 == &*components.private_exponent % &prime1_minus_one
         && *components.exponent2 == &*components.private_exponent % &prime2_minus_one
-        && (&*components.coefficient * &*components.prime2) % &*components.prime1
-            == BigUint::one()
+        && (&*components.coefficient * &*components.prime2) % &*components.prime1 == BigUint::one()
         && *components.private_exponent > (BigUint::one() << (bits / 2))
         && absolute_difference(&components.prime1, &components.prime2) > expected_difference
 }
 
 fn encode_length(length: usize) -> MajikKeyResult<Vec<u8>> {
     if length > MAX_DER_BYTES {
-        return Err(MajikKeyError::msg("RSA DER output exceeds the 64 KiB bound"));
+        return Err(MajikKeyError::msg(
+            "RSA DER output exceeds the 64 KiB bound",
+        ));
     }
     if length < 0x80 {
         return Ok(vec![length as u8]);
@@ -358,7 +358,9 @@ pub(crate) fn derive_deterministic_rsa_keypair(
             continue;
         };
         let Some(coefficient) = mod_inverse(&prime2, &prime1) else {
-            return Err(MajikKeyError::crypto("Unable to derive RSA CRT coefficient"));
+            return Err(MajikKeyError::crypto(
+                "Unable to derive RSA CRT coefficient",
+            ));
         };
 
         let components = RsaPrivateComponents {
@@ -398,7 +400,9 @@ fn read_der_element<'a>(
     limit: usize,
 ) -> MajikKeyResult<(&'a [u8], usize)> {
     if offset >= limit || offset + 2 > limit || bytes[offset] != expected_tag {
-        return Err(MajikKeyError::msg("Unexpected DER tag or truncated RSA value"));
+        return Err(MajikKeyError::msg(
+            "Unexpected DER tag or truncated RSA value",
+        ));
     }
     let mut cursor = offset + 1;
     let first_length = bytes[cursor];
@@ -480,7 +484,9 @@ fn parse_private_key(bytes: &[u8]) -> MajikKeyResult<RsaPrivateComponents> {
     let mut values = parse_integer_sequence(bytes, 9)?.into_iter();
     let version = values.next().expect("fixed RSA DER field count");
     if !version.is_zero() {
-        return Err(MajikKeyError::msg("Only two-prime PKCS#1 RSA keys are supported"));
+        return Err(MajikKeyError::msg(
+            "Only two-prime PKCS#1 RSA keys are supported",
+        ));
     }
 
     Ok(RsaPrivateComponents {
@@ -543,12 +549,10 @@ pub(crate) fn validate_rsa_keypair(
     let common = gcd(prime1_minus_one.clone(), prime2_minus_one.clone());
     let lambda = (&prime1_minus_one / &common) * &prime2_minus_one;
     if common >= (BigUint::one() << 32usize)
-        || (&components.public_exponent * &*components.private_exponent) % &lambda
-            != BigUint::one()
+        || (&components.public_exponent * &*components.private_exponent) % &lambda != BigUint::one()
         || *components.exponent1 != &*components.private_exponent % &prime1_minus_one
         || *components.exponent2 != &*components.private_exponent % &prime2_minus_one
-        || (&*components.coefficient * &*components.prime2) % &*components.prime1
-            != BigUint::one()
+        || (&*components.coefficient * &*components.prime2) % &*components.prime1 != BigUint::one()
     {
         return false;
     }
@@ -586,14 +590,10 @@ pub(crate) fn derive_rsa_keypair(
         )));
     }
     let bits = rsa_bits(id)?;
-    let info = format!(
-        "majik/v1/{}/deterministic-rsa-c2sp-v1",
-        id.as_str()
-    );
+    let info = format!("majik/v1/{}/deterministic-rsa-c2sp-v1", id.as_str());
     let seed = Zeroizing::new(derive_seed_hkdf_with_info(seed64, &info, 32)?);
     derive_deterministic_rsa_keypair(&seed, bits)
 }
-
 
 #[cfg(test)]
 mod tests {
