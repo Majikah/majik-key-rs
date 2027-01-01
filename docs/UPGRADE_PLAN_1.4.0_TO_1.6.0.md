@@ -70,8 +70,8 @@ Prefer dedicated, cohesive modules for the more involved additions (for example,
 ### Implementation PR progress
 
 **Current implementation PR:** [#11](https://github.com/Majikah/majik-key-rs/pull/11)  
-**Verified algorithm/test commit:** `a7b18dfb019e5fd17cb3cbb26b925bffa5ce90db`  
-**Verified CI:** [run #53126945994](https://github.com/Majikah/majik-key-rs/actions/runs/53126945994)
+**Verified algorithm/test commit:** `3ff64a8c01a6f681f3912ff62341bad73fa8ff65`  
+**Verified CI:** [run #53127902040](https://github.com/Majikah/majik-key-rs/actions/runs/53127902040)
 
 The implementation for Phases A–C is complete and has passed cross-language keypair verification:
 
@@ -234,7 +234,7 @@ Additional release checks:
 - [ ] The CLI can enumerate and select newly implemented registry entries without enabling reserved / unsupported entries.
 - [x] Public rustdoc builds without broken links on the current implementation head.
 - [ ] `Cargo.toml`, `Cargo.lock`, README badges / install examples, and release notes consistently identify 1.6.0.
-- [x] CI is green on implementation commit `a7b18dfb019e5fd17cb3cbb26b925bffa5ce90db` in [run #53126945994](https://github.com/Majikah/majik-key-rs/actions/runs/53126945994): stable fmt, Clippy, tests, rustdoc, and Rust 1.89 MSRV tests all passed.
+- [x] CI is green on implementation commit `3ff64a8c01a6f681f3912ff62341bad73fa8ff65` in [run #53127902040](https://github.com/Majikah/majik-key-rs/actions/runs/53127902040): stable fmt, Clippy, tests, rustdoc, and Rust 1.89 MSRV tests all passed.
 
 ## 7. Explicit non-goals
 
