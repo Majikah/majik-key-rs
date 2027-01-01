@@ -14,6 +14,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.head_ref }}
       - uses: dtolnay/rust-toolchain@stable
       - name: Format Rust sources
         run: cargo fmt --all
@@ -27,5 +29,5 @@ jobs:
           git add -u -- '*.rs'
           if ! git diff --cached --quiet; then
             git commit -m "build: format C2SP implementation and update Cargo lockfile"
-            git push
+            git push origin HEAD:${{ github.head_ref }}
           fi
