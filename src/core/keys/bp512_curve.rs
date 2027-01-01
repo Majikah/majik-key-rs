@@ -17,7 +17,7 @@ const ORDER: Odd<U512> = Odd::<U512>::from_be_hex(ORDER_HEX);
 
 /// The RFC 5639 brainpoolP512r1 curve.
 #[derive(Copy, Clone, Debug, Default, Eq, PartialEq, PartialOrd, Ord)]
-pub(crate) struct BrainpoolP512r1;
+pub struct BrainpoolP512r1;
 
 impl elliptic_curve::Curve for BrainpoolP512r1 {
     type FieldBytesSize = U64;
