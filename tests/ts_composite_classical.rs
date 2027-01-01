@@ -230,7 +230,6 @@ fn rsa_2048_registry_dispatch_derives_pkcs1_material() {
     assert!(enableable_key_ids().contains(&KeyId::Rsa2048));
 }
 
-
 #[test]
 fn all_new_algorithms_match_typescript_1_6_0_keypair_vectors() {
     let fixture: Value = serde_json::from_str(include_str!(
