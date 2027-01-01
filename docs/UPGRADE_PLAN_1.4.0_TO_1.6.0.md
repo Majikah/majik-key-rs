@@ -226,7 +226,7 @@ Additional release checks:
 
 - [ ] All legacy and current shared vectors pass unchanged.
 - [x] New TypeScript 1.6.0 keypair public/private digests and exact lengths match for all twelve classical IDs and all three native composite profiles.
-- [ ] TypeScript-generated MJKC v1 golden fixture matches Rust encoding byte-for-byte.
+- [x] Pin a TypeScript 1.6.0 `encodeBundle()` reference vector for MJKC v1 and compare Rust public/private encodings byte-for-byte using synthetic component octets. This verifies the container wire contract, not cryptographic key material.
 - [ ] TypeScript-generated account JSON and MJKKEY v1 fixture imports in Rust, and Rust-generated account JSON/MJKKEY v1 imports in TypeScript 1.6.0.
 - [ ] The CLI can enumerate and select newly implemented registry entries without enabling reserved / unsupported entries.
 - [x] Public rustdoc builds without broken links on the current implementation head.
