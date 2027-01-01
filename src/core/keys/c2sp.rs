@@ -24,7 +24,7 @@ fn hmac_sha256(key: &[u8], input: &[u8]) -> Zeroizing<[u8; 32]> {
     output
 }
 
-struct HmacDrbgSha256 {
+pub(crate) struct HmacDrbgSha256 {
     key: Zeroizing<[u8; 32]>,
     value: Zeroizing<[u8; 32]>,
     seed: Zeroizing<Vec<u8>>,
@@ -33,7 +33,7 @@ struct HmacDrbgSha256 {
 }
 
 impl HmacDrbgSha256 {
-    fn new(seed: &[u8], personalization: &[u8]) -> MajikKeyResult<Self> {
+    pub(crate) fn new(seed: &[u8], personalization: &[u8]) -> MajikKeyResult<Self> {
         if seed.len() < 16 || seed.len() > 64 || personalization.len() > 64 {
             return Err(MajikKeyError::msg(
                 "C2SP DRBG seed or personalization length is outside its supported bound",
@@ -62,7 +62,7 @@ impl HmacDrbgSha256 {
         Ok(state)
     }
 
-    fn generate(&mut self, length: usize) -> MajikKeyResult<Zeroizing<Vec<u8>>> {
+    pub(crate) fn generate(&mut self, length: usize) -> MajikKeyResult<Zeroizing<Vec<u8>>> {
         if length == 0 || length > 4096 {
             return Err(MajikKeyError::msg(
                 "C2SP DRBG request length is outside its supported bound",
