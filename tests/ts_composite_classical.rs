@@ -206,8 +206,15 @@ fn ed448_x448_and_brainpool_profiles_derive_and_validate() {
         let second = derive_key(id, &TEST_SEED).unwrap();
         assert_eq!(first.public_key.len(), public_len, "{id} public length");
         assert_eq!(first.secret_key.len(), secret_len, "{id} secret length");
-        assert_eq!(first.public_key, second.public_key, "{id} deterministic public");
-        assert_eq!(&first.secret_key[..], &second.secret_key[..], "{id} deterministic secret");
+        assert_eq!(
+            first.public_key, second.public_key,
+            "{id} deterministic public"
+        );
+        assert_eq!(
+            &first.secret_key[..],
+            &second.secret_key[..],
+            "{id} deterministic secret"
+        );
         assert_keypair_imports(id, &first.public_key, &first.secret_key[..]);
     }
 }

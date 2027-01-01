@@ -30,9 +30,7 @@ fn noble_seed(seed64: &[u8], id: KeyId, length: usize) -> MajikKeyResult<Zeroizi
 }
 
 /// Derive the RFC 8032 Ed448 seed (57 bytes) and compressed public key.
-pub(crate) fn derive_ed448(
-    seed64: &[u8],
-) -> MajikKeyResult<(Vec<u8>, Zeroizing<Vec<u8>>)> {
+pub(crate) fn derive_ed448(seed64: &[u8]) -> MajikKeyResult<(Vec<u8>, Zeroizing<Vec<u8>>)> {
     let seed = noble_seed(seed64, KeyId::Ed448, 57)?;
     let signing = ed448_goldilocks_plus::ed448::SigningKey::try_from(seed.as_slice())
         .map_err(|_| MajikKeyError::crypto("Invalid Ed448 seed"))?;
@@ -41,9 +39,7 @@ pub(crate) fn derive_ed448(
 }
 
 /// Derive an RFC 7748 X448 scalar (56 bytes) and its basepoint public key.
-pub(crate) fn derive_x448(
-    seed64: &[u8],
-) -> MajikKeyResult<(Vec<u8>, Zeroizing<Vec<u8>>)> {
+pub(crate) fn derive_x448(seed64: &[u8]) -> MajikKeyResult<(Vec<u8>, Zeroizing<Vec<u8>>)> {
     use ed448_goldilocks_plus::x448::{PublicKey, StaticSecret};
 
     let seed = noble_seed(seed64, KeyId::X448, 56)?;
