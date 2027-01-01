@@ -192,10 +192,10 @@ pub(crate) fn validate_brainpool_p512(public: &[u8], private: &[u8]) -> bool {
     if public.len() != 129 || private.len() != 64 {
         return false;
     }
-    let Ok(secret) = confium_bp512::SecretKey::from_slice(private) else {
+    let Ok(secret) = crate::core::keys::bp512_curve::SecretKey::from_slice(private) else {
         return false;
     };
-    use confium_bp512::elliptic_curve::sec1::ToSec1Point;
+    use elliptic_curve::sec1::ToSec1Point;
     equal_bytes(public, secret.public_key().to_sec1_point(false).as_bytes())
 }
 
