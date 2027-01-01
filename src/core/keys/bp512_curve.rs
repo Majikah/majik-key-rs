@@ -64,7 +64,7 @@ mod field {
 
     impl BatchInvert for FieldElement {}
 
-    pub(super) use FieldElement as Element;
+    pub(crate) use FieldElement as Element;
 }
 
 /// RFC 5639 brainpoolP512r1 scalar field elements modulo q.
@@ -128,7 +128,7 @@ mod scalar {
         }
     }
 
-    pub(super) use Scalar as Element;
+    pub(crate) use Scalar as Element;
 }
 
 pub(crate) use field::Element as FieldElement;
@@ -201,7 +201,7 @@ mod tests {
 /// variable-time wNAF scalar multiplication for secret key material.
 pub(crate) fn public_key_from_scalar(scalar_bytes: &[u8]) -> Option<Vec<u8>> {
     use elliptic_curve::subtle::{Choice, ConditionallySelectable};
-    use elliptic_curve::{CurveGroup, Group};
+    use elliptic_curve::Group;
     use elliptic_curve::sec1::ToSec1Point;
 
     let _validated = SecretKey::from_slice(scalar_bytes).ok()?;
