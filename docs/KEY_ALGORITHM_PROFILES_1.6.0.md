@@ -7,20 +7,20 @@ versioned migration and new cross-language vectors.
 
 ## Classical key profiles
 
-| Key ID | Deterministic profile | Public material | Stored private material | Registry maturity |
+| Key ID | Deterministic profile | Public material | Stored private material | TypeScript / Rust registry maturity |
 |---|---|---:|---:|---|
-| `classic:ed448` | Noble seeded-keygen | 57-byte Ed448 public key | 57-byte Ed448 seed | Stable |
-| `classic:x448` | Noble seeded-keygen | 56-byte X448 public key | 56-byte X448 scalar | Stable |
-| `classic:ecdsa-p256` | C2SP HMAC_DRBG-SHA-256 | 65-byte uncompressed SEC1 point | 32-byte scalar | Stable |
-| `classic:ecdsa-p384` | C2SP HMAC_DRBG-SHA-256 | 97-byte uncompressed SEC1 point | 48-byte scalar | Stable |
-| `classic:ecdsa-p521` | C2SP HMAC_DRBG-SHA-256 | 133-byte uncompressed SEC1 point | 66-byte scalar | Stable |
-| `classic:ecdsa-secp256k1` | Noble seeded-keygen | 65-byte uncompressed SEC1 point | 32-byte scalar | Experimental |
-| `classic:ecdsa-brainpool-p256r1` | Noble seeded-keygen | 65-byte uncompressed SEC1 point | 32-byte scalar | Experimental |
-| `classic:ecdsa-brainpool-p384r1` | Noble seeded-keygen | 97-byte uncompressed SEC1 point | 48-byte scalar | Experimental |
-| `classic:ecdsa-brainpool-p512r1` | Noble seeded-keygen | 129-byte uncompressed SEC1 point | 64-byte scalar | Experimental |
-| `classic:rsa-2048` | C2SP deterministic RSA | PKCS#1 public DER | PKCS#1 private DER | Experimental |
-| `classic:rsa-3072` | C2SP deterministic RSA | PKCS#1 public DER | PKCS#1 private DER | Experimental |
-| `classic:rsa-4096` | C2SP deterministic RSA | PKCS#1 public DER | PKCS#1 private DER | Experimental |
+| `classic:ed448` | Noble seeded-keygen | 57-byte Ed448 public key | 57-byte Ed448 seed | Stable / Experimental |
+| `classic:x448` | Noble seeded-keygen | 56-byte X448 public key | 56-byte X448 scalar | Stable / Experimental |
+| `classic:ecdsa-p256` | C2SP HMAC_DRBG-SHA-256 | 65-byte uncompressed SEC1 point | 32-byte scalar | Stable / Stable |
+| `classic:ecdsa-p384` | C2SP HMAC_DRBG-SHA-256 | 97-byte uncompressed SEC1 point | 48-byte scalar | Stable / Stable |
+| `classic:ecdsa-p521` | C2SP HMAC_DRBG-SHA-256 | 133-byte uncompressed SEC1 point | 66-byte scalar | Stable / Stable |
+| `classic:ecdsa-secp256k1` | Noble seeded-keygen | 65-byte uncompressed SEC1 point | 32-byte scalar | Experimental / Experimental |
+| `classic:ecdsa-brainpool-p256r1` | Noble seeded-keygen | 65-byte uncompressed SEC1 point | 32-byte scalar | Experimental / Experimental |
+| `classic:ecdsa-brainpool-p384r1` | Noble seeded-keygen | 97-byte uncompressed SEC1 point | 48-byte scalar | Experimental / Experimental |
+| `classic:ecdsa-brainpool-p512r1` | Noble seeded-keygen | 129-byte uncompressed SEC1 point | 64-byte scalar | Experimental / Experimental |
+| `classic:rsa-2048` | C2SP deterministic RSA | PKCS#1 public DER | PKCS#1 private DER | Experimental / Experimental |
+| `classic:rsa-3072` | C2SP deterministic RSA | PKCS#1 public DER | PKCS#1 private DER | Experimental / Experimental |
+| `classic:rsa-4096` | C2SP deterministic RSA | PKCS#1 public DER | PKCS#1 private DER | Experimental / Experimental |
 
 Noble seeded-keygen profiles expand from the BIP-39 seed using the exact
 HKDF-SHA-512 info value:
