@@ -621,15 +621,13 @@ mod tests {
         assert!(read_der_element(&indefinite_length, 0, 0x30, indefinite_length.len()).is_err());
 
         let noncanonical_long_length = [0x30, 0x81, 0x01, 0x00];
-        assert!(
-            read_der_element(
-                &noncanonical_long_length,
-                0,
-                0x30,
-                noncanonical_long_length.len()
-            )
-            .is_err()
-        );
+        assert!(read_der_element(
+            &noncanonical_long_length,
+            0,
+            0x30,
+            noncanonical_long_length.len()
+        )
+        .is_err());
 
         let truncated_length = [0x30, 0x82, 0x01];
         assert!(read_der_element(&truncated_length, 0, 0x30, truncated_length.len()).is_err());
