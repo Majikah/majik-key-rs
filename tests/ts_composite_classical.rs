@@ -51,6 +51,7 @@ fn registry_knows_all_type_script_1_6_0_classical_and_composite_ids() {
         KeyId::EcdsaP521,
         KeyId::EcdsaBrainpoolP256r1,
         KeyId::EcdsaBrainpoolP384r1,
+        KeyId::EcdsaBrainpoolP512r1,
         KeyId::CompositeMlDsa65EcdsaP256,
         KeyId::Rsa2048,
         KeyId::Rsa3072,
@@ -59,13 +60,7 @@ fn registry_knows_all_type_script_1_6_0_classical_and_composite_ids() {
         assert!(algorithm(id).implemented, "{id} should be implemented");
         assert!(enableable_key_ids().contains(&id));
     }
-    for id in [KeyId::EcdsaBrainpoolP512r1] {
-        assert!(
-            !algorithm(id).implemented,
-            "{id} must remain disabled until implemented"
-        );
-        assert!(!enableable_key_ids().contains(&id));
-    }
+
 }
 
 #[test]
@@ -199,6 +194,7 @@ fn ed448_x448_and_brainpool_profiles_derive_and_validate() {
         (KeyId::X448, 56, 56),
         (KeyId::EcdsaBrainpoolP256r1, 65, 32),
         (KeyId::EcdsaBrainpoolP384r1, 97, 48),
+        (KeyId::EcdsaBrainpoolP512r1, 129, 64),
     ] {
         let first = derive_key(id, &TEST_SEED).unwrap();
         let second = derive_key(id, &TEST_SEED).unwrap();
