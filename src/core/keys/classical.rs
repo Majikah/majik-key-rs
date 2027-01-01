@@ -4,7 +4,6 @@
 //! Other 1.6.0 classical IDs remain registered but disabled until their
 //! byte-for-byte derivation and validation implementations are available.
 
-use k256::elliptic_curve::sec1::ToEncodedPoint;
 use zeroize::Zeroizing;
 
 use crate::core::error::{MajikKeyError, MajikKeyResult};
@@ -12,10 +11,8 @@ use crate::core::keys::hkdf_recipe::derive_seed_hkdf_with_info;
 use crate::core::keys::key_id::KeyId;
 
 const SECP256K1_ORDER: [u8; 32] = [
-    0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
-    0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xfe,
-    0xba, 0xae, 0xdc, 0xe6, 0xaf, 0x48, 0xa0, 0x3b,
-    0xbf, 0xd2, 0x5e, 0x8c, 0xd0, 0x36, 0x41, 0x41,
+    0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xfe,
+    0xba, 0xae, 0xdc, 0xe6, 0xaf, 0x48, 0xa0, 0x3b, 0xbf, 0xd2, 0x5e, 0x8c, 0xd0, 0x36, 0x41, 0x41,
 ];
 
 fn subtract_one(value: &[u8]) -> Vec<u8> {
@@ -88,9 +85,7 @@ fn noble_seeded_scalar(seed: &[u8], order: &[u8]) -> MajikKeyResult<Zeroizing<Ve
 ///
 /// Uses the exact TypeScript HKDF context and Noble's seeded scalar mapping.
 /// Public material is an uncompressed SEC1 point.
-pub(crate) fn derive_secp256k1(
-    seed64: &[u8],
-) -> MajikKeyResult<(Vec<u8>, Zeroizing<Vec<u8>>)> {
+pub(crate) fn derive_secp256k1(seed64: &[u8]) -> MajikKeyResult<(Vec<u8>, Zeroizing<Vec<u8>>)> {
     if seed64.len() != 64 {
         return Err(MajikKeyError::msg(format!(
             "Expected the 64-byte BIP-39 seed, got {} bytes",
@@ -103,7 +98,7 @@ pub(crate) fn derive_secp256k1(
     let scalar = noble_seeded_scalar(&seed, &SECP256K1_ORDER)?;
     let secret = k256::SecretKey::from_slice(&scalar)
         .map_err(|_| MajikKeyError::crypto("Derived secp256k1 scalar is invalid"))?;
-    let public = secret.public_key().to_encoded_point(false);
+    let public = secret.public_key().to_sec1_point(false);
     Ok((public.as_bytes().to_vec(), Zeroizing::new(scalar.to_vec())))
 }
 
