@@ -4,6 +4,7 @@
 //! Other 1.6.0 classical IDs remain registered but disabled until their
 //! byte-for-byte derivation and validation implementations are available.
 
+use k256::elliptic_curve::sec1::ToSec1Point;
 use zeroize::Zeroizing;
 
 use crate::core::error::{MajikKeyError, MajikKeyResult};
