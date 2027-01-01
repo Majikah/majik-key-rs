@@ -16,6 +16,8 @@
 //! | ML-KEM-512/768/1024 | **expanded** FIPS 203 decapsulation key (1632/2400/3168 B) |
 //! | ML-DSA-44/65/87 | standard FIPS 204 secret key (2560/4032/4896 B)  |
 //! | SLH-DSA-*      | FIPS 205 `SK.seed ‖ SK.prf ‖ PK.seed ‖ PK.root`   |
+//! | RFC 10073 Ed25519 composites | 64 bytes: independent ML-DSA seed ‖ Ed25519 seed |
+//! | ECDSA secp256k1 | 32-byte scalar (public key: 65 B uncompressed SEC1) |
 //! | BTC / ETH      | 32-byte secp256k1 scalar (public key: 33 B compressed) |
 //!
 //! The 0.0.1 Rust port stored ML-KEM/ML-DSA *seeds* instead. That was
@@ -328,8 +330,9 @@ fn derive_bip32(seed64: &[u8], path: &str, what: &str) -> MajikKeyResult<Derived
 
 // ── dispatch ────────────────────────────────────────────────────────────────
 
-/// True if this crate can derive `id` from a seed. (Falcon, HQC, FN-DSA, LMS and the
-/// derived view `web3:sol` are not stored-key derivations here.)
+/// True if this crate currently has a TypeScript-compatible stored-key derivation
+/// for `id`. The registry may recognize additional permanent identifiers that
+/// remain disabled until their derivation and validation paths are implemented.
 pub fn is_derivable(id: KeyId) -> bool {
     use KeyId::*;
     matches!(
