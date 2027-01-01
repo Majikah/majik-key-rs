@@ -27,6 +27,7 @@ use crate::core::keys::classical_extra::{
 };
 use crate::core::keys::key_id::KeyId;
 use crate::core::keys::registry::{enableable_key_ids, get_algorithm};
+use crate::core::keys::rsa_c2sp::{validate_rsa_keypair, validate_rsa_public_key};
 use crate::core::keys::types::KeyStatus;
 
 const VALIDATION_MESSAGE: &[u8] = b"MajikKey standalone keypair validation v1";
@@ -299,9 +300,15 @@ pub(crate) fn validate_public_key(id: KeyId, public: &[u8]) -> MajikKeyResult<()
         KeyId::CompositeMlDsa65Ed25519 => 1984,
         KeyId::CompositeMlDsa65EcdsaP256 => 2017,
         KeyId::Rsa2048 | KeyId::Rsa3072 | KeyId::Rsa4096 => {
-            if public.is_empty() || public.len() > MAX_KEYPAIR_MATERIAL_BYTES {
+            let bits = match id {
+                KeyId::Rsa2048 => 2048,
+                KeyId::Rsa3072 => 3072,
+                KeyId::Rsa4096 => 4096,
+                _ => unreachable!(),
+            };
+            if public.len() > MAX_KEYPAIR_MATERIAL_BYTES || !validate_rsa_public_key(public, bits) {
                 return Err(MajikKeyError::msg(
-                    "RSA public-key DER is empty or exceeds the 64 KiB limit",
+                    "RSA public-key DER is malformed or has an unexpected modulus size",
                 ));
             }
             return Ok(());
@@ -360,6 +367,9 @@ fn validate_for_id(id: KeyId, public: &[u8], private: &[u8]) -> bool {
         EcdsaP521 => validate_ecdsa_p521(public, private),
         EcdsaBrainpoolP256r1 => validate_brainpool_p256(public, private),
         EcdsaBrainpoolP384r1 => validate_brainpool_p384(public, private),
+        Rsa2048 => validate_rsa_keypair(public, private, 2048),
+        Rsa3072 => validate_rsa_keypair(public, private, 3072),
+        Rsa4096 => validate_rsa_keypair(public, private, 4096),
         CompositeMlDsa65EcdsaP256 => validate_composite_ml_dsa_65_ecdsa_p256(public, private),
         CompositeMlDsa44Ed25519 => validate_composite_ml_dsa_44_ed25519(public, private),
         CompositeMlDsa65Ed25519 => validate_composite_ml_dsa_65_ed25519(public, private),
@@ -383,7 +393,7 @@ fn validate_for_id(id: KeyId, public: &[u8], private: &[u8]) -> bool {
         SlhDsaShake256f => validate_slh_shake_256f(public, private),
         // Rust intentionally cannot validate Falcon keys: this port does not
         // implement the Round-3 Falcon key format used by the TS implementation.
-        EcdsaBrainpoolP512r1 | Rsa2048 | Rsa3072 | Rsa4096 | Falcon512 | Falcon1024 | Hqc128
+        EcdsaBrainpoolP512r1 | Falcon512 | Falcon1024 | Hqc128
         | Hqc192 | Hqc256 | FnDsa512 | FnDsa1024 | Lms => false,
     }
 }
