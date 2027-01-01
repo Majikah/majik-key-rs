@@ -41,8 +41,8 @@ fn read_component_id(bytes: &[u8], mut offset: usize) -> (String, usize) {
 
 #[test]
 fn compose_keypair_preserves_order_and_emits_independent_mjkc_v1_bundles() {
-    let account = create_account();
-    let bundle = account
+    let mut account = create_account();
+    let mut bundle = account
         .compose_keypair(&[KeyId::MlDsa44, KeyId::MlKem512, KeyId::MlDsa44])
         .unwrap();
 
@@ -78,6 +78,11 @@ fn compose_keypair_preserves_order_and_emits_independent_mjkc_v1_bundles() {
         account.get_private_key(KeyId::MlDsa44).unwrap().as_slice()
     );
     component.private_key.zeroize();
+
+    account.lock();
+    assert!(account.is_locked());
+    assert!(account.get_private_key(KeyId::MlDsa44).is_err());
+    assert!(bundle.private().is_ok(), "the detached bundle survives account locking");
 
     let mut exported_private = private;
     exported_private.zeroize();

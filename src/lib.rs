@@ -65,6 +65,7 @@ pub use crate::core::crypto::crypto_provider::*;
 pub use crate::core::crypto::wordlist::*;
 pub use crate::core::database::system::identity::*;
 pub use crate::core::error::*;
+pub use crate::core::keys::composite_keypair::*;
 pub use crate::core::keys::hkdf_recipe::*;
 pub use crate::core::keys::key_id::*;
 pub use crate::core::keys::key_impls::*;

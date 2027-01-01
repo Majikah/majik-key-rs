@@ -230,7 +230,6 @@ fn rsa_2048_registry_dispatch_derives_pkcs1_material() {
     assert!(enableable_key_ids().contains(&KeyId::Rsa2048));
 }
 
-
 #[test]
 fn every_new_profile_roundtrips_standalone_json_base64_and_cbor() {
     let fixture: Value = serde_json::from_str(include_str!(
@@ -241,7 +240,10 @@ fn every_new_profile_roundtrips_standalone_json_base64_and_cbor() {
         .decode(fixture["seed"].as_str().expect("fixture seed"))
         .expect("valid TypeScript vector seed");
 
-    for vector in fixture["vectors"].as_array().expect("fixture vectors array") {
+    for vector in fixture["vectors"]
+        .as_array()
+        .expect("fixture vectors array")
+    {
         let raw_id = vector["keyId"].as_str().expect("serialized KeyId");
         let id = raw_id.parse::<KeyId>().unwrap();
         let material = derive_key(id, &seed).unwrap();
@@ -256,7 +258,11 @@ fn every_new_profile_roundtrips_standalone_json_base64_and_cbor() {
         let byte_json = pair.to_json().unwrap();
         let from_json = MajikKeypair::from_json(byte_json)
             .unwrap_or_else(|error| panic!("{id}: byte-array JSON import: {error}"));
-        assert_eq!(from_json.public().unwrap(), material.public_key, "{id} JSON public");
+        assert_eq!(
+            from_json.public().unwrap(),
+            material.public_key,
+            "{id} JSON public"
+        );
         assert_eq!(
             from_json.private().unwrap().as_slice(),
             &material.secret_key[..],
@@ -280,7 +286,11 @@ fn every_new_profile_roundtrips_standalone_json_base64_and_cbor() {
         let cbor = pair.to_cbor().unwrap();
         let from_cbor = MajikKeypair::from_cbor(&cbor)
             .unwrap_or_else(|error| panic!("{id}: CBOR import: {error}"));
-        assert_eq!(from_cbor.public().unwrap(), material.public_key, "{id} CBOR public");
+        assert_eq!(
+            from_cbor.public().unwrap(),
+            material.public_key,
+            "{id} CBOR public"
+        );
         assert_eq!(
             from_cbor.private().unwrap().as_slice(),
             &material.secret_key[..],
