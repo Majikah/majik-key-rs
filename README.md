@@ -21,6 +21,7 @@ The Rust crate intentionally mirrors the portable account model used by the Type
 
 - [Majik Key](#majik-key)
   - [Table of Contents](#table-of-contents)
+  - [Documentation](#documentation)
   - [Why Majik Key](#why-majik-key)
   - [What you get by default](#what-you-get-by-default)
   - [Quick Start](#quick-start)
@@ -96,6 +97,15 @@ The Rust crate intentionally mirrors the portable account model used by the Type
   - [Author](#author)
   - [Contact](#contact)
   - [Complete CLI account and keypair management](#complete-cli-account-and-keypair-management)
+
+## Documentation
+
+- [API Reference](./API_REFERENCE.md) — public Rust types and account/key lifecycle methods.
+- [Installation and Developer Guide](./INSTALLATION_GUIDE.md) — Cargo setup and Rust usage examples.
+- [CLI Guide](./CLI_README.md) — optional command-line workflows.
+- [Contributing](./CONTRIBUTING.md) and [AGENTS.md](./AGENTS.md) — contributor and agent instructions.
+- [Security Policy](./SECURITY.md) and [Cryptographic Agility](./CRYPTO_AGILITY.md) — security boundaries and compatibility contracts.
+- [All protocol, algorithm, release, and implementation documents](./docs/README.md).
 
 ---
 
