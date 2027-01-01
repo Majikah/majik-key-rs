@@ -616,6 +616,41 @@ mod tests {
     }
 
     #[test]
+    fn rsa_der_parser_rejects_noncanonical_truncated_and_oversized_inputs() {
+        let indefinite_length = [0x30, 0x80];
+        assert!(read_der_element(&indefinite_length, 0, 0x30, indefinite_length.len()).is_err());
+
+        let noncanonical_long_length = [0x30, 0x81, 0x01, 0x00];
+        assert!(
+            read_der_element(
+                &noncanonical_long_length,
+                0,
+                0x30,
+                noncanonical_long_length.len()
+            )
+            .is_err()
+        );
+
+        let truncated_length = [0x30, 0x82, 0x01];
+        assert!(read_der_element(&truncated_length, 0, 0x30, truncated_length.len()).is_err());
+
+        let wrong_tag = [0x31, 0x00];
+        assert!(read_der_element(&wrong_tag, 0, 0x30, wrong_tag.len()).is_err());
+
+        let trailing_data = [0x30, 0x00, 0x00];
+        assert!(parse_integer_sequence(&trailing_data, 0).is_err());
+
+        let negative_integer = [0x30, 0x03, 0x02, 0x01, 0x80];
+        assert!(parse_integer_sequence(&negative_integer, 1).is_err());
+
+        let noncanonical_integer = [0x30, 0x04, 0x02, 0x02, 0x00, 0x01];
+        assert!(parse_integer_sequence(&noncanonical_integer, 1).is_err());
+
+        let oversized = vec![0u8; MAX_DER_BYTES + 1];
+        assert!(parse_integer_sequence(&oversized, 2).is_err());
+    }
+
+    #[test]
     fn c2sp_rsa_2048_matches_typescript_pkcs8_known_answer_vector() {
         let fixture: Value = serde_json::from_str(include_str!(
             "../../../tests/fixtures/classical-rsa-c2sp.vectors.json"
