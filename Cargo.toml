@@ -45,7 +45,7 @@ bip39 = { version = "3.0.0", features = [
 
 # ── classic curves ──
 ed25519-dalek = "3"
-curve25519-dalek = "5.1.0"
+curve25519-dalek = "5.1.1"
 
 # ── symmetric / KDF / hashes ──
 aes-gcm = "0.11.1"
@@ -64,17 +64,17 @@ bp384 = { version = "0.14.0", default-features = false, features = ["arithmetic"
 
 # Variable-time big integer operations for the C2SP deterministic RSA profile.
 # Secret bigint storage is explicitly zeroized; RSA remains experimental.
-num-bigint-dig = { version = "0.8.4", default-features = false, features = ["u64_digit", "zeroize"] }
+num-bigint-dig = { version = "0.9.1", default-features = false, features = ["u64_digit", "zeroize"] }
 num-integer = { version = "0.1.46", default-features = false }
 num-traits = { version = "0.2.19", default-features = false }
 
 # ── post-quantum ──
 ml-kem = { version = "0.3.8", features = ["getrandom"] }
-fips204 = "0.5.0"
+fips204 = "0.5.2"
 fips205 = "0.5.0"
 
 # ── web3 (all pure Rust: RustCrypto secp256k1, no libsecp256k1 / C) ──
-bip32 = { version = "0.6.0", features = ["alloc"] }
+bip32 = { version = "0.6.1", features = ["alloc"] }
 k256 = { version = "0.14", features = ["ecdsa", "schnorr", "arithmetic"] }
 sha3 = "0.12"
 ripemd = "0.2"
@@ -87,23 +87,23 @@ unicode-normalization = { version = "0.1.26", optional = true }
 
 # ── plumbing ──
 serde = { version = "1.0.230", features = ["derive"] }
-serde_json = "1.0.157"
+serde_json = "1.0.158"
 base64 = "0.23.1"
 # Contact model (MajikKey::to_contact). `fetch` (reqwest) is only for group-photo URLs, so it stays off here.
 majik-contact = { version = "1.0.0", default-features = false }
 zeroize = { version = "1.9.2", features = ["derive"] }
 getrandom = "0.4.4"
-jiff = "1.1.1"
-thiserror = "2.0.21"
-zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
+jiff = "1.2.0"
+thiserror = "2.0.30"
+zip = { version = "9.10.1", default-features = false, features = ["deflate"] }
 
 # Hidden prompts: a small termios reader on Unix (echo is disabled BEFORE the prompt prints,
 # and Ctrl-C is handled so the terminal is never left in no-echo mode); rpassword elsewhere.
 [target.'cfg(unix)'.dependencies]
-libc = { version = "0.2.191", optional = true }
+libc = { version = "0.2.192", optional = true }
 
 [target.'cfg(not(unix))'.dependencies]
-rpassword = { version = "7.5.5", optional = true }
+rpassword = { version = "8.0.0", optional = true }
 
 [dev-dependencies]
 hex = "0.4"
