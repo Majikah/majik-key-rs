@@ -22,6 +22,17 @@ fn hkdf(id: KeyId) -> KeyDerivation {
     }
 }
 
+fn hkdf_with_info(_id: KeyId, info: &str, note: &str) -> KeyDerivation {
+    KeyDerivation {
+        scheme: "hkdf-sha512-v1".into(),
+        version: 1,
+        info: Some(info.into()),
+        path: None,
+        note: Some(note.into()),
+        extra: Map::new(),
+    }
+}
+
 fn legacy(note: Option<&str>) -> KeyDerivation {
     KeyDerivation {
         scheme: "legacy-v1".into(),
@@ -111,6 +122,38 @@ pub static KEY_ALGORITHMS: LazyLock<BTreeMap<KeyId, KeyAlgorithmDefinition>> = L
             implemented()),
         def(Ed25519, Signature, "RFC 8032", legacy(Some("BIP-39 seed[0..32]")), implemented()),
 
+        // ── Classical algorithms introduced in TypeScript 1.6.0 ──
+        def(Ed448, Signature, "RFC 8032 / RFC 8410", hkdf(Ed448),
+            Opts { status: Some(KeyStatus::Experimental), implemented: true,
+                note: Some("Deterministic RFC 8032 derivation is implemented; the pure-Rust provider is not independently audited. Treat this profile as experimental."), ..Opts::default() }),
+        def(X448, KeyAgreement, "RFC 7748 / RFC 8410", hkdf(X448),
+            Opts { status: Some(KeyStatus::Experimental), implemented: true,
+                note: Some("Deterministic RFC 7748 derivation is implemented; the pure-Rust provider is not independently audited. Treat this profile as experimental."), ..Opts::default() }),
+        def(EcdsaP256, Signature, "FIPS 186-5 / SEC 1 / RFC 5480 (secp256r1)", hkdf(EcdsaP256), implemented()),
+        def(EcdsaP384, Signature, "FIPS 186-5 / SEC 1 / RFC 5480 (secp384r1)", hkdf(EcdsaP384), implemented()),
+        def(EcdsaP521, Signature, "FIPS 186-5 / SEC 1 / RFC 5480 (secp521r1)", hkdf(EcdsaP521), implemented()),
+        def(EcdsaSecp256k1, Signature, "SEC 2 secp256k1", hkdf(EcdsaSecp256k1),
+            Opts { status: Some(KeyStatus::Experimental), implemented: true,
+                note: Some("Deterministic seeded-keygen with uncompressed SEC1 public points. Experimental PKIX/TLS suitability."), ..Opts::default() }),
+        def(EcdsaBrainpoolP256r1, Signature, "RFC 5639 brainpoolP256r1", hkdf(EcdsaBrainpoolP256r1),
+            Opts { status: Some(KeyStatus::Experimental), implemented: true,
+                note: Some("Noble-compatible deterministic scalar mapping and uncompressed SEC1 validation are implemented. Review dependency security guidance before production use."), ..Opts::default() }),
+        def(EcdsaBrainpoolP384r1, Signature, "RFC 5639 brainpoolP384r1", hkdf(EcdsaBrainpoolP384r1),
+            Opts { status: Some(KeyStatus::Experimental), implemented: true,
+                note: Some("Noble-compatible deterministic scalar mapping and uncompressed SEC1 validation are implemented. Review dependency security guidance before production use."), ..Opts::default() }),
+        def(EcdsaBrainpoolP512r1, Signature, "RFC 5639 brainpoolP512r1", hkdf(EcdsaBrainpoolP512r1),
+            Opts { status: Some(KeyStatus::Experimental), implemented: true,
+                note: Some("Noble-compatible deterministic scalar mapping and uncompressed SEC1 validation are implemented with the BSD-2-Clause confium-bp512 0.10.13 curve provider."), ..Opts::default() }),
+        def(Rsa2048, Signature, "FIPS 186-5 / RFC 8017 / C2SP deterministic-keygen", hkdf(Rsa2048),
+            Opts { status: Some(KeyStatus::Experimental), implemented: true,
+                note: Some("C2SP deterministic RSA-2048 and strict PKCS#1 DER validation are implemented; prime generation and bignum arithmetic are variable-time. Experimental only."), ..Opts::default() }),
+        def(Rsa3072, Signature, "FIPS 186-5 / RFC 8017 / C2SP deterministic-keygen", hkdf(Rsa3072),
+            Opts { status: Some(KeyStatus::Experimental), implemented: true,
+                note: Some("C2SP deterministic RSA-3072 and strict PKCS#1 DER validation are implemented; prime generation and bignum arithmetic are variable-time. Experimental only."), ..Opts::default() }),
+        def(Rsa4096, Signature, "FIPS 186-5 / RFC 8017 / C2SP deterministic-keygen", hkdf(Rsa4096),
+            Opts { status: Some(KeyStatus::Experimental), implemented: true,
+                note: Some("C2SP deterministic RSA-4096 and strict PKCS#1 DER validation are implemented; prime generation and bignum arithmetic are variable-time. Experimental only."), ..Opts::default() }),
+
         // ── pq KEM ──
         def(MlKem512, Kem, "FIPS 203", hkdf(MlKem512), implemented()),
         def(MlKem768, Kem, "FIPS 203", legacy(Some("full 64-byte BIP-39 seed")), implemented()),
@@ -122,7 +165,22 @@ pub static KEY_ALGORITHMS: LazyLock<BTreeMap<KeyId, KeyAlgorithmDefinition>> = L
 
         // ── pq signatures ──
         def(MlDsa44, Signature, "FIPS 204", hkdf(MlDsa44), implemented()),
+        def(CompositeMlDsa44Ed25519, Signature, "RFC 10073 / RFC 10082",
+            hkdf_with_info(CompositeMlDsa44Ed25519,
+                "majik/v1/pq:composite-ml-dsa-44-ed25519/component-separated-v1",
+                "ML-DSA-44 and Ed25519 seeds are independently HKDF-expanded with composite-only labels; neither component reuses a standalone key."),
+            implemented()),
         def(MlDsa65, Signature, "FIPS 204", hkdf(MlDsa65), implemented()),
+        def(CompositeMlDsa65Ed25519, Signature, "RFC 10073 / RFC 10082; ETSI TS 119 312 V2.2.1",
+            hkdf_with_info(CompositeMlDsa65Ed25519,
+                "majik/v1/pq:composite-ml-dsa-65-ed25519/component-separated-v1",
+                "ML-DSA-65 and Ed25519 seeds are independently HKDF-expanded with composite-only labels; neither component reuses a standalone key."),
+            implemented()),
+        def(CompositeMlDsa65EcdsaP256, Signature, "RFC 10073 / RFC 10082; ETSI TS 119 312 V2.2.1",
+            hkdf_with_info(CompositeMlDsa65EcdsaP256,
+                "majik/v1/pq:composite-ml-dsa-65-ecdsa-p256/component-separated-v1",
+                "ML-DSA-65 and P-256 use independent component labels; P-256 uses the TypeScript-compatible bounded valid-scalar selection."),
+            implemented()),
         def(MlDsa87, Signature, "FIPS 204", legacy(Some("sha256(seed64 || \"MajikSignatureSeedDSA\")")), implemented()),
 
         slh(SlhDsaSha2_128s, "SHA2-128s"), slh(SlhDsaSha2_128f, "SHA2-128f"),

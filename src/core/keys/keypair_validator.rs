@@ -10,6 +10,7 @@
 
 use curve25519_dalek::montgomery::MontgomeryPoint;
 use ed25519_dalek::SigningKey as EdSigningKey;
+use fips204::traits::KeyGen as DsaKeyGen;
 use fips204::traits::{SerDes as DsaSerDes, Signer as DsaSigner, Verifier as DsaVerifier};
 use fips205::traits::{SerDes as SlhSerDes, Signer as SlhSigner, Verifier as SlhVerifier};
 use k256::ecdsa::SigningKey as Secp256k1SigningKey;
@@ -21,8 +22,13 @@ use ml_kem::{
 use zeroize::Zeroizing;
 
 use crate::core::error::{MajikKeyError, MajikKeyResult};
+use crate::core::keys::classical_extra::{
+    validate_brainpool_p256, validate_brainpool_p384, validate_brainpool_p512, validate_ed448_pair,
+    validate_x448_pair,
+};
 use crate::core::keys::key_id::KeyId;
 use crate::core::keys::registry::{enableable_key_ids, get_algorithm};
+use crate::core::keys::rsa_c2sp::{validate_rsa_keypair, validate_rsa_public_key};
 use crate::core::keys::types::KeyStatus;
 
 const VALIDATION_MESSAGE: &[u8] = b"MajikKey standalone keypair validation v1";
@@ -78,6 +84,107 @@ fn validate_secp256k1(public: &[u8], private: &[u8]) -> bool {
         return false;
     };
     let derived = signing.verifying_key().to_sec1_point(true);
+    equal_bytes(public, derived.as_bytes())
+}
+
+fn validate_composite_ml_dsa_44_ed25519(public: &[u8], private: &[u8]) -> bool {
+    if public.len() != 1344 || private.len() != 64 {
+        return false;
+    }
+    let Ok(ml_seed) = <&[u8; 32]>::try_from(&private[..32]) else {
+        return false;
+    };
+    let Ok(ed_seed) = <&[u8; 32]>::try_from(&private[32..]) else {
+        return false;
+    };
+    let (ml_public, ml_secret) = fips204::ml_dsa_44::KG::keygen_from_seed(ml_seed);
+    let _ml_secret = Zeroizing::new(ml_secret.into_bytes());
+    let ed_public = EdSigningKey::from_bytes(ed_seed).verifying_key().to_bytes();
+    equal_bytes(&public[..1312], &ml_public.into_bytes())
+        && equal_bytes(&public[1312..], &ed_public)
+}
+
+fn validate_composite_ml_dsa_65_ed25519(public: &[u8], private: &[u8]) -> bool {
+    if public.len() != 1984 || private.len() != 64 {
+        return false;
+    }
+    let Ok(ml_seed) = <&[u8; 32]>::try_from(&private[..32]) else {
+        return false;
+    };
+    let Ok(ed_seed) = <&[u8; 32]>::try_from(&private[32..]) else {
+        return false;
+    };
+    let (ml_public, ml_secret) = fips204::ml_dsa_65::KG::keygen_from_seed(ml_seed);
+    let _ml_secret = Zeroizing::new(ml_secret.into_bytes());
+    let ed_public = EdSigningKey::from_bytes(ed_seed).verifying_key().to_bytes();
+    equal_bytes(&public[..1952], &ml_public.into_bytes())
+        && equal_bytes(&public[1952..], &ed_public)
+}
+
+fn validate_ecdsa_p256(public: &[u8], private: &[u8]) -> bool {
+    if public.len() != 65 || private.len() != 32 {
+        return false;
+    }
+    let Ok(secret) = p256::SecretKey::from_slice(private) else {
+        return false;
+    };
+    use p256::elliptic_curve::sec1::ToSec1Point;
+    equal_bytes(public, secret.public_key().to_sec1_point(false).as_bytes())
+}
+
+fn validate_ecdsa_p384(public: &[u8], private: &[u8]) -> bool {
+    if public.len() != 97 || private.len() != 48 {
+        return false;
+    }
+    let Ok(secret) = p384::SecretKey::from_slice(private) else {
+        return false;
+    };
+    use p384::elliptic_curve::sec1::ToSec1Point;
+    equal_bytes(public, secret.public_key().to_sec1_point(false).as_bytes())
+}
+
+fn validate_ecdsa_p521(public: &[u8], private: &[u8]) -> bool {
+    if public.len() != 133 || private.len() != 66 {
+        return false;
+    }
+    let Ok(secret) = p521::SecretKey::from_slice(private) else {
+        return false;
+    };
+    use p521::elliptic_curve::sec1::ToSec1Point;
+    equal_bytes(public, secret.public_key().to_sec1_point(false).as_bytes())
+}
+
+fn validate_composite_ml_dsa_65_ecdsa_p256(public: &[u8], private: &[u8]) -> bool {
+    if public.len() != 2017 || private.len() != 64 {
+        return false;
+    }
+    let Ok(ml_seed) = <&[u8; 32]>::try_from(&private[..32]) else {
+        return false;
+    };
+    let scalar = Zeroizing::new(private[32..].to_vec());
+    let Ok(secret) = p256::SecretKey::from_slice(&scalar) else {
+        return false;
+    };
+    use p256::elliptic_curve::sec1::ToSec1Point;
+    let (ml_public, ml_secret) = fips204::ml_dsa_65::KG::keygen_from_seed(ml_seed);
+    let _ml_secret = Zeroizing::new(ml_secret.into_bytes());
+    let classical_public = secret.public_key().to_sec1_point(false);
+    equal_bytes(&public[..1952], &ml_public.into_bytes())
+        && equal_bytes(&public[1952..], classical_public.as_bytes())
+}
+
+fn validate_secp256k1_uncompressed(public: &[u8], private: &[u8]) -> bool {
+    if public.len() != 65 || private.len() != 32 {
+        return false;
+    }
+    let Ok(scalar) = <[u8; 32]>::try_from(private) else {
+        return false;
+    };
+    let scalar = Zeroizing::new(scalar);
+    let Ok(signing) = Secp256k1SigningKey::from_bytes((&*scalar).into()) else {
+        return false;
+    };
+    let derived = signing.verifying_key().to_sec1_point(false);
     equal_bytes(public, derived.as_bytes())
 }
 
@@ -182,7 +289,31 @@ validate_slh_dsa!(validate_slh_shake_256f, slh_dsa_shake_256f);
 pub(crate) fn validate_public_key(id: KeyId, public: &[u8]) -> MajikKeyResult<()> {
     let expected = match id {
         KeyId::X25519 | KeyId::Ed25519 | KeyId::Sol => 32,
+        KeyId::Ed448 => 57,
+        KeyId::X448 => 56,
         KeyId::Btc | KeyId::Eth => 33,
+        KeyId::EcdsaP256 | KeyId::EcdsaBrainpoolP256r1 => 65,
+        KeyId::EcdsaP384 | KeyId::EcdsaBrainpoolP384r1 => 97,
+        KeyId::EcdsaP521 => 133,
+        KeyId::EcdsaSecp256k1 => 65,
+        KeyId::EcdsaBrainpoolP512r1 => 129,
+        KeyId::CompositeMlDsa44Ed25519 => 1344,
+        KeyId::CompositeMlDsa65Ed25519 => 1984,
+        KeyId::CompositeMlDsa65EcdsaP256 => 2017,
+        KeyId::Rsa2048 | KeyId::Rsa3072 | KeyId::Rsa4096 => {
+            let bits = match id {
+                KeyId::Rsa2048 => 2048,
+                KeyId::Rsa3072 => 3072,
+                KeyId::Rsa4096 => 4096,
+                _ => unreachable!(),
+            };
+            if public.len() > MAX_KEYPAIR_MATERIAL_BYTES || !validate_rsa_public_key(public, bits) {
+                return Err(MajikKeyError::msg(
+                    "RSA public-key DER is malformed or has an unexpected modulus size",
+                ));
+            }
+            return Ok(());
+        }
         KeyId::MlKem512 => 800,
         KeyId::MlKem768 => 1184,
         KeyId::MlKem1024 => 1568,
@@ -227,7 +358,23 @@ fn validate_for_id(id: KeyId, public: &[u8], private: &[u8]) -> bool {
     match id {
         X25519 => validate_x25519(public, private),
         Ed25519 | Sol => validate_ed25519(public, private),
+        Ed448 => validate_ed448_pair(public, private),
+        X448 => validate_x448_pair(public, private),
+
         Btc | Eth => validate_secp256k1(public, private),
+        EcdsaSecp256k1 => validate_secp256k1_uncompressed(public, private),
+        EcdsaP256 => validate_ecdsa_p256(public, private),
+        EcdsaP384 => validate_ecdsa_p384(public, private),
+        EcdsaP521 => validate_ecdsa_p521(public, private),
+        EcdsaBrainpoolP256r1 => validate_brainpool_p256(public, private),
+        EcdsaBrainpoolP384r1 => validate_brainpool_p384(public, private),
+        EcdsaBrainpoolP512r1 => validate_brainpool_p512(public, private),
+        Rsa2048 => validate_rsa_keypair(public, private, 2048),
+        Rsa3072 => validate_rsa_keypair(public, private, 3072),
+        Rsa4096 => validate_rsa_keypair(public, private, 4096),
+        CompositeMlDsa65EcdsaP256 => validate_composite_ml_dsa_65_ecdsa_p256(public, private),
+        CompositeMlDsa44Ed25519 => validate_composite_ml_dsa_44_ed25519(public, private),
+        CompositeMlDsa65Ed25519 => validate_composite_ml_dsa_65_ed25519(public, private),
         MlKem512 => validate_ml_kem_512(public, private),
         MlKem768 => validate_ml_kem_768(public, private),
         MlKem1024 => validate_ml_kem_1024(public, private),

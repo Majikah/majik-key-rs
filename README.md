@@ -264,21 +264,26 @@ For the complete command reference, installation instructions, key lifecycle wor
 
 Each key is addressed by a namespaced `KeyId`.
 
-| Family         | Key ID                                            | Algorithm                      | Status                       |
-| :------------- | :------------------------------------------------ | :----------------------------- | :--------------------------- |
-| classic        | `KeyId::X25519`, `KeyId::Ed25519`                 | X25519, Ed25519                | ✅ Core — always created      |
-| pq (KEM)       | `KeyId::MlKem768`                                 | ML-KEM-768                     | ✅ Core — always created      |
-| pq (KEM)       | `KeyId::MlKem512`, `KeyId::MlKem1024`             | ML-KEM-512 / 1024              | ✅ Stable, opt-in             |
-| pq (signature) | `KeyId::MlDsa87`                                  | ML-DSA-87                      | ✅ Core — always created      |
-| pq (signature) | `KeyId::MlDsa44`, `KeyId::MlDsa65`                | ML-DSA-44 / 65                 | ✅ Stable, opt-in             |
-| pq (signature) | `KeyId::SlhDsa...`                                | SLH-DSA parameter sets         | ✅ Stable, opt-in             |
-| pq (signature) | `KeyId::Falcon512`, `KeyId::Falcon1024`           | Round-3 Falcon                 | ⚠️ TypeScript-only compatibility; not enableable in Rust |
-| web3           | `KeyId::Btc`                                      | Bitcoin / secp256k1, BIP-32 HD derivation | 🧪 Experimental, opt-in       |
-| web3           | `KeyId::Eth`                                      | Ethereum / secp256k1, BIP-44   | 🧪 Experimental, opt-in       |
-| web3           | `KeyId::Sol`                                      | Solana / Ed25519-derived       | 🧪 Experimental, derived view |
-| pq (KEM)       | `KeyId::Hqc128`, `KeyId::Hqc192`, `KeyId::Hqc256` | HQC                            | ⏳ Reserved                   |
-| pq (signature) | `KeyId::FnDsa512`, `KeyId::FnDsa1024`             | FN-DSA                         | ⏳ Reserved                   |
-| pq (signature) | `KeyId::Lms`                                      | LMS / HSS                      | 🚫 Not supported              |
+| Family         | Key ID                                                                                                   | Algorithm                                | Status |
+| :------------- | :------------------------------------------------------------------------------------------------------- | :--------------------------------------- | :----- |
+| classic        | `KeyId::X25519`, `KeyId::Ed25519`                                                                      | X25519, Ed25519                          | ✅ Core — always created |
+| classic        | `KeyId::Ed448`, `KeyId::X448`                                                                          | Ed448, X448                              | 🧪 Experimental, opt-in (provider is not independently audited) |
+| classic        | `KeyId::EcdsaP256`, `KeyId::EcdsaP384`, `KeyId::EcdsaP521`                                             | NIST ECDSA                               | ✅ Stable, opt-in |
+| classic        | `KeyId::EcdsaSecp256k1`, `KeyId::EcdsaBrainpoolP256r1`, `KeyId::EcdsaBrainpoolP384r1`, `KeyId::EcdsaBrainpoolP512r1` | secp256k1 and Brainpool ECDSA            | 🧪 Experimental, opt-in |
+| classic        | `KeyId::Rsa2048`, `KeyId::Rsa3072`, `KeyId::Rsa4096`                                                   | RSA PKCS#1                               | 🧪 Experimental, opt-in; variable-time generation |
+| pq (KEM)       | `KeyId::MlKem768`                                                                                       | ML-KEM-768                               | ✅ Core — always created |
+| pq (KEM)       | `KeyId::MlKem512`, `KeyId::MlKem1024`                                                                   | ML-KEM-512 / 1024                        | ✅ Stable, opt-in |
+| pq (signature) | `KeyId::MlDsa87`                                                                                        | ML-DSA-87                                | ✅ Core — always created |
+| pq (signature) | `KeyId::MlDsa44`, `KeyId::MlDsa65`                                                                      | ML-DSA-44 / 65                           | ✅ Stable, opt-in |
+| pq (signature) | `KeyId::SlhDsa...`                                                                                      | SLH-DSA parameter sets                   | ✅ Stable, opt-in |
+| pq composite   | `KeyId::CompositeMlDsa44Ed25519`, `KeyId::CompositeMlDsa65Ed25519`, `KeyId::CompositeMlDsa65EcdsaP256` | RFC 10073 native composites              | ✅ Stable, opt-in |
+| pq (signature) | `KeyId::Falcon512`, `KeyId::Falcon1024`                                                                 | Round-3 Falcon                           | ⚠️ TypeScript-only compatibility; not enableable in Rust |
+| web3           | `KeyId::Btc`                                                                                           | Bitcoin / secp256k1, BIP-32 HD derivation | 🧪 Experimental, opt-in |
+| web3           | `KeyId::Eth`                                                                                           | Ethereum / secp256k1, BIP-44             | 🧪 Experimental, opt-in |
+| web3           | `KeyId::Sol`                                                                                           | Solana / Ed25519-derived                 | 🧪 Experimental, derived view |
+| pq (KEM)       | `KeyId::Hqc128`, `KeyId::Hqc192`, `KeyId::Hqc256`                                                     | HQC                                      | ⏳ Reserved |
+| pq (signature) | `KeyId::FnDsa512`, `KeyId::FnDsa1024`                                                                   | FN-DSA                                   | ⏳ Reserved |
+| pq (signature) | `KeyId::Lms`                                                                                           | LMS / HSS                                | 🚫 Not supported |
 
 Use:
 
@@ -288,6 +293,8 @@ println!("{supported:?}");
 ```
 
 `supported_keys()` reports the algorithms this crate can actually create or enable. Reserved and unsupported IDs are not returned.
+
+For the deterministic encodings, stored private representations, cross-language vectors, and security limitations of the 1.6.0 classical and native composite profiles, see [Key algorithm profiles](docs/KEY_ALGORITHM_PROFILES_1.6.0.md).
 
 #### Why LMS is not offered
 

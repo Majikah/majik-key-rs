@@ -16,6 +16,8 @@
 //! | ML-KEM-512/768/1024 | **expanded** FIPS 203 decapsulation key (1632/2400/3168 B) |
 //! | ML-DSA-44/65/87 | standard FIPS 204 secret key (2560/4032/4896 B)  |
 //! | SLH-DSA-*      | FIPS 205 `SK.seed ‖ SK.prf ‖ PK.seed ‖ PK.root`   |
+//! | RFC 10073 Ed25519 composites | 64 bytes: independent ML-DSA seed ‖ Ed25519 seed |
+//! | ECDSA secp256k1 | 32-byte scalar (public key: 65 B uncompressed SEC1) |
 //! | BTC / ETH      | 32-byte secp256k1 scalar (public key: 33 B compressed) |
 //!
 //! The 0.0.1 Rust port stored ML-KEM/ML-DSA *seeds* instead. That was
@@ -44,8 +46,15 @@ use zeroize::{Zeroize, Zeroizing};
 
 use crate::core::crypto::crypto_provider::{derive_ed25519_from_seed, MlKemKeypair};
 use crate::core::error::{MajikKeyError, MajikKeyResult};
-use crate::core::keys::hkdf_recipe::derive_seed_hkdf;
+use crate::core::keys::c2sp::derive_nist_ecdsa;
+use crate::core::keys::classical::derive_secp256k1;
+use crate::core::keys::classical_extra::{
+    derive_brainpool_p256, derive_brainpool_p384, derive_brainpool_p512, derive_ed448, derive_x448,
+};
+use crate::core::keys::hkdf_recipe::{derive_seed_hkdf, derive_seed_hkdf_with_info};
 use crate::core::keys::key_id::KeyId;
+use crate::core::keys::rsa_c2sp::derive_rsa_keypair;
+use ed25519_dalek::SigningKey as Ed25519SigningKey;
 
 // ── frozen legacy-v1 recipe constants (do not "tidy" these) ──
 const LEGACY_DSA_DOMAIN: &str = "MajikSignatureSeedDSA";
@@ -240,6 +249,114 @@ fn derive_slh_dsa(id: KeyId, seed64: &[u8]) -> MajikKeyResult<DerivedKeypair> {
     })
 }
 
+fn derive_composite_ml_dsa_44_ed25519(seed64: &[u8]) -> MajikKeyResult<DerivedKeypair> {
+    assert_seed(seed64)?;
+    let id = KeyId::CompositeMlDsa44Ed25519;
+    let ml_info = format!("majik/v1/{}/component/ml-dsa-44", id.as_str());
+    let ed_info = format!("majik/v1/{}/component/ed25519", id.as_str());
+    let ml_seed = derive_seed_hkdf_with_info(seed64, &ml_info, 32)?;
+    let ed_seed = derive_seed_hkdf_with_info(seed64, &ed_info, 32)?;
+    let ml_seed_array = Zeroizing::new(<[u8; 32]>::try_from(&ml_seed[..]).map_err(|_| {
+        MajikKeyError::crypto("ML-DSA-44 composite seed must contain exactly 32 bytes")
+    })?);
+    let ed_seed_array = Zeroizing::new(<[u8; 32]>::try_from(&ed_seed[..]).map_err(|_| {
+        MajikKeyError::crypto("Ed25519 composite seed must contain exactly 32 bytes")
+    })?);
+
+    let (ml_public, ml_secret) = fips204::ml_dsa_44::KG::keygen_from_seed(&ml_seed_array);
+    let _ml_secret = Zeroizing::new(ml_secret.into_bytes());
+    let ed_public = Ed25519SigningKey::from_bytes(&ed_seed_array)
+        .verifying_key()
+        .to_bytes();
+
+    let mut public_key = Vec::with_capacity(1344);
+    public_key.extend_from_slice(&ml_public.into_bytes());
+    public_key.extend_from_slice(&ed_public);
+
+    let mut secret_key = Zeroizing::new(Vec::with_capacity(64));
+    secret_key.extend_from_slice(&ml_seed_array[..]);
+    secret_key.extend_from_slice(&ed_seed_array[..]);
+    Ok(DerivedKeypair {
+        public_key,
+        secret_key,
+    })
+}
+
+fn derive_composite_ml_dsa_65_ecdsa_p256(seed64: &[u8]) -> MajikKeyResult<DerivedKeypair> {
+    assert_seed(seed64)?;
+    let id = KeyId::CompositeMlDsa65EcdsaP256;
+    let ml_info = format!("majik/v1/{}/component/ml-dsa-65", id.as_str());
+    let ml_seed = derive_seed_hkdf_with_info(seed64, &ml_info, 32)?;
+    let ml_seed_array = Zeroizing::new(<[u8; 32]>::try_from(&ml_seed[..]).map_err(|_| {
+        MajikKeyError::crypto("ML-DSA-65 composite seed must contain exactly 32 bytes")
+    })?);
+
+    let mut scalar = None;
+    for attempt in 0..256u16 {
+        let info = format!("majik/v1/{}/component/ecdsa-p256/{}", id.as_str(), attempt);
+        let candidate = Zeroizing::new(derive_seed_hkdf_with_info(seed64, &info, 32)?);
+        if p256::SecretKey::from_slice(candidate.as_slice()).is_ok() {
+            scalar = Some(candidate);
+            break;
+        }
+    }
+    let scalar = scalar.ok_or_else(|| {
+        MajikKeyError::crypto("ML-DSA-65 + ECDSA P-256 composite exhausted its 256 scalar attempts")
+    })?;
+
+    let p256_secret = p256::SecretKey::from_slice(scalar.as_slice())
+        .map_err(|_| MajikKeyError::crypto("Derived composite P-256 scalar is invalid"))?;
+    use p256::elliptic_curve::sec1::ToSec1Point;
+    let classical_public = p256_secret.public_key().to_sec1_point(false);
+
+    let (ml_public, ml_secret) = fips204::ml_dsa_65::KG::keygen_from_seed(&ml_seed_array);
+    let _ml_secret = Zeroizing::new(ml_secret.into_bytes());
+    let mut public_key = Vec::with_capacity(2017);
+    public_key.extend_from_slice(&ml_public.into_bytes());
+    public_key.extend_from_slice(classical_public.as_bytes());
+
+    let mut secret_key = Zeroizing::new(Vec::with_capacity(64));
+    secret_key.extend_from_slice(&ml_seed_array[..]);
+    secret_key.extend_from_slice(scalar.as_slice());
+    Ok(DerivedKeypair {
+        public_key,
+        secret_key,
+    })
+}
+
+fn derive_composite_ml_dsa_65_ed25519(seed64: &[u8]) -> MajikKeyResult<DerivedKeypair> {
+    assert_seed(seed64)?;
+    let id = KeyId::CompositeMlDsa65Ed25519;
+    let ml_info = format!("majik/v1/{}/component/ml-dsa-65", id.as_str());
+    let ed_info = format!("majik/v1/{}/component/ed25519", id.as_str());
+    let ml_seed = derive_seed_hkdf_with_info(seed64, &ml_info, 32)?;
+    let ed_seed = derive_seed_hkdf_with_info(seed64, &ed_info, 32)?;
+    let ml_seed_array = Zeroizing::new(<[u8; 32]>::try_from(&ml_seed[..]).map_err(|_| {
+        MajikKeyError::crypto("ML-DSA-65 composite seed must contain exactly 32 bytes")
+    })?);
+    let ed_seed_array = Zeroizing::new(<[u8; 32]>::try_from(&ed_seed[..]).map_err(|_| {
+        MajikKeyError::crypto("Ed25519 composite seed must contain exactly 32 bytes")
+    })?);
+
+    let (ml_public, ml_secret) = fips204::ml_dsa_65::KG::keygen_from_seed(&ml_seed_array);
+    let _ml_secret = Zeroizing::new(ml_secret.into_bytes());
+    let ed_public = Ed25519SigningKey::from_bytes(&ed_seed_array)
+        .verifying_key()
+        .to_bytes();
+
+    let mut public_key = Vec::with_capacity(1984);
+    public_key.extend_from_slice(&ml_public.into_bytes());
+    public_key.extend_from_slice(&ed_public);
+
+    let mut secret_key = Zeroizing::new(Vec::with_capacity(64));
+    secret_key.extend_from_slice(&ml_seed_array[..]);
+    secret_key.extend_from_slice(&ed_seed_array[..]);
+    Ok(DerivedKeypair {
+        public_key,
+        secret_key,
+    })
+}
+
 // ── web3 (BIP-32) ───────────────────────────────────────────────────────────
 
 fn derive_bip32(seed64: &[u8], path: &str, what: &str) -> MajikKeyResult<DerivedKeypair> {
@@ -265,14 +382,30 @@ fn derive_bip32(seed64: &[u8], path: &str, what: &str) -> MajikKeyResult<Derived
 
 // ── dispatch ────────────────────────────────────────────────────────────────
 
-/// True if this crate can derive `id` from a seed. (Falcon, HQC, FN-DSA, LMS and the
-/// derived view `web3:sol` are not stored-key derivations here.)
+/// True if this crate currently has a TypeScript-compatible stored-key derivation
+/// for `id`. The registry may recognize additional permanent identifiers that
+/// remain disabled until their derivation and validation paths are implemented.
 pub fn is_derivable(id: KeyId) -> bool {
     use KeyId::*;
     matches!(
         id,
         X25519
             | Ed25519
+            | Ed448
+            | X448
+            | EcdsaBrainpoolP256r1
+            | EcdsaBrainpoolP384r1
+            | EcdsaBrainpoolP512r1
+            | CompositeMlDsa44Ed25519
+            | CompositeMlDsa65Ed25519
+            | EcdsaSecp256k1
+            | EcdsaP256
+            | EcdsaP384
+            | EcdsaP521
+            | CompositeMlDsa65EcdsaP256
+            | Rsa2048
+            | Rsa3072
+            | Rsa4096
             | MlKem512
             | MlKem768
             | MlKem1024
@@ -302,6 +435,62 @@ pub fn derive_key(id: KeyId, seed64: &[u8]) -> MajikKeyResult<DerivedKeypair> {
     match id {
         X25519 => derive_x25519(seed64),
         Ed25519 => derive_ed25519(seed64),
+        Ed448 | X448 => {
+            let (public_key, secret_key) = if id == Ed448 {
+                derive_ed448(seed64)?
+            } else {
+                derive_x448(seed64)?
+            };
+            Ok(DerivedKeypair {
+                public_key,
+                secret_key,
+            })
+        }
+        EcdsaBrainpoolP256r1 => {
+            let (public_key, secret_key) = derive_brainpool_p256(seed64)?;
+            Ok(DerivedKeypair {
+                public_key,
+                secret_key,
+            })
+        }
+        EcdsaBrainpoolP384r1 => {
+            let (public_key, secret_key) = derive_brainpool_p384(seed64)?;
+            Ok(DerivedKeypair {
+                public_key,
+                secret_key,
+            })
+        }
+        EcdsaBrainpoolP512r1 => {
+            let (public_key, secret_key) = derive_brainpool_p512(seed64)?;
+            Ok(DerivedKeypair {
+                public_key,
+                secret_key,
+            })
+        }
+        Rsa2048 | Rsa3072 | Rsa4096 => {
+            let (public_key, secret_key) = derive_rsa_keypair(seed64, id)?;
+            Ok(DerivedKeypair {
+                public_key,
+                secret_key,
+            })
+        }
+        CompositeMlDsa44Ed25519 => derive_composite_ml_dsa_44_ed25519(seed64),
+        CompositeMlDsa65Ed25519 => derive_composite_ml_dsa_65_ed25519(seed64),
+        CompositeMlDsa65EcdsaP256 => derive_composite_ml_dsa_65_ecdsa_p256(seed64),
+        EcdsaSecp256k1 => {
+            let (public_key, secret_key) = derive_secp256k1(seed64)?;
+            Ok(DerivedKeypair {
+                public_key,
+                secret_key,
+            })
+        }
+        EcdsaP256 | EcdsaP384 | EcdsaP521 => {
+            let (public_key, secret_key) = derive_nist_ecdsa(seed64, id)?;
+            Ok(DerivedKeypair {
+                public_key,
+                secret_key,
+            })
+        }
         MlKem768 => derive_ml_kem_768(seed64),
         MlDsa87 => derive_ml_dsa_87_legacy(seed64),
         Btc => derive_bip32(seed64, LEGACY_BTC_PATH, "Bitcoin"),

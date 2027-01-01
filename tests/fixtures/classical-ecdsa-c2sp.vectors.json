@@ -1,0 +1,24 @@
+{
+  "source": "C2SP deterministic-keygen ECDSA vectors",
+  "reference": "https://github.com/C2SP/C2SP/blob/main/det-keygen/ecdsa.json",
+  "vectors": [
+    {
+      "curve": "secp256r1",
+      "keyId": "classic:ecdsa-p256",
+      "seed": "QkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJC",
+      "privateKeyPkcs8": "MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgGyGF1fZ+2czLp6D54LtG6V44boaPOXX8CbnPWaEt8tihRANCAAQ06+841WvjBR0iYrBCq1PNHu4pmMEcBdz4riE/PH1CltOxxiPj9BNlVFuXoGd1PsAz10VbM9saDS/GlQkKPbgU"
+    },
+    {
+      "curve": "secp384r1",
+      "keyId": "classic:ecdsa-p384",
+      "seed": "QkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJC",
+      "privateKeyPkcs8": "MIG2AgEAMBAGByqGSM49AgEGBSuBBAAiBIGeMIGbAgEBBDDcpXHxVQhPLTA9DR7GNnCn0Xa0eOgmGcQJ/Mly7sOKpL9CUrHQMCfB1xqxqdZBlkihZANiAAQDvgz6ZcIGrzAzllQVtrliQu3V75NCwPNANLLx/eT7UgbKHrG60GGJoz2Aw1aT7pfTtmzWdt2hmvdMOxDq4jxsknYzvyAs+UD+JeyrqK7QCsxM7bB99qk81ggAVakK6VI="
+    },
+    {
+      "curve": "secp521r1",
+      "keyId": "classic:ecdsa-p521",
+      "seed": "QkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJC",
+      "privateKeyPkcs8": "MIHuAgEAMBAGByqGSM49AgEGBSuBBAAjBIHWMIHTAgEBBEIA8Tm2qD4oWvHbsGCt3YiXFdT/I8Z0epmGh6x7AaRCFapV+yKBCpqr3AO95R6am5HN8K8WrygWM7yugEz5jUXkfHqhgYkDgYYABADNFQ9ZfZtqkGwdyY+gMGxf5Kd/AZkO5b4+CMQJcaal8rw25etGS4GBpWz4B0pUwoSdgyWVBBlU8hceoGuD7aQE/AAZEJZV99NYxPSlJ1embi7jAUwfnAhDuibtkqKU8A0QOHCwHPiMDXvcxjRt5aHNgd9J+ehVz62SRFmreRI+hLeMtA=="
+    }
+  ]
+}
