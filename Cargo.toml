@@ -53,6 +53,20 @@ argon2 = "0.6.0"
 pbkdf2 = "0.13"
 hkdf = "0.13"
 sha2 = "0.11.3"
+hmac = "0.13.0"
+
+# Deterministic NIST and Brainpool Weierstrass key derivation.
+p256 = { version = "0.14.0", default-features = false, features = ["arithmetic"] }
+p384 = { version = "0.14.0", default-features = false, features = ["arithmetic"] }
+p521 = { version = "0.14.1", default-features = false, features = ["arithmetic"] }
+bp256 = { version = "0.14.0", default-features = false, features = ["arithmetic"] }
+bp384 = { version = "0.14.0", default-features = false, features = ["arithmetic"] }
+
+# Variable-time big integer operations for the C2SP deterministic RSA profile.
+# Secret bigint storage is explicitly zeroized; RSA remains experimental.
+num-bigint-dig = { version = "0.8.4", default-features = false, features = ["u64_digit", "zeroize"] }
+num-integer = { version = "0.1.46", default-features = false }
+num-traits = { version = "0.2.19", default-features = false }
 
 # ── post-quantum ──
 ml-kem = { version = "0.3.8", features = ["getrandom"] }
