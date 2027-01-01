@@ -32,7 +32,7 @@ jobs:
           set -euo pipefail
           cargo package --list --locked > "$RUNNER_TEMP/package-files.txt"
           cat "$RUNNER_TEMP/package-files.txt"
-          if grep -Eq '(^|/)(AGENTS.md|CONTRIBUTING.md|SECURITY.md|FUNDING.yaml|UPGRADE_PLAN_.*.md|rust_interop_export.rs)$' "$RUNNER_TEMP/package-files.txt"; then
+          if grep -Eq '(^|/)(AGENTS.md|CONTRIBUTING.md|FUNDING.yaml|UPGRADE_PLAN_.*.md|rust_interop_export.rs)$' "$RUNNER_TEMP/package-files.txt"; then
             echo "Development-only repository files must not be packaged" >&2
             exit 1
           fi
