@@ -123,8 +123,8 @@ fn validate_ecdsa_p256(public: &[u8], private: &[u8]) -> bool {
     let Ok(secret) = p256::SecretKey::from_slice(private) else {
         return false;
     };
-    use p256::elliptic_curve::sec1::ToEncodedPoint;
-    equal_bytes(public, secret.public_key().to_encoded_point(false).as_bytes())
+    use p256::elliptic_curve::sec1::ToSec1Point;
+    equal_bytes(public, secret.public_key().to_sec1_point(false).as_bytes())
 }
 
 fn validate_ecdsa_p384(public: &[u8], private: &[u8]) -> bool {
@@ -134,7 +134,7 @@ fn validate_ecdsa_p384(public: &[u8], private: &[u8]) -> bool {
     let Ok(secret) = p384::SecretKey::from_slice(private) else {
         return false;
     };
-    use p384::elliptic_curve::sec1::ToEncodedPoint;
+    use p384::elliptic_curve::sec1::ToSec1Point;
     equal_bytes(public, secret.public_key().to_encoded_point(false).as_bytes())
 }
 
@@ -145,7 +145,7 @@ fn validate_ecdsa_p521(public: &[u8], private: &[u8]) -> bool {
     let Ok(secret) = p521::SecretKey::from_slice(private) else {
         return false;
     };
-    use p521::elliptic_curve::sec1::ToEncodedPoint;
+    use p521::elliptic_curve::sec1::ToSec1Point;
     equal_bytes(public, secret.public_key().to_encoded_point(false).as_bytes())
 }
 
