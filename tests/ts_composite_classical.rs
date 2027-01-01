@@ -177,9 +177,19 @@ fn nist_ecdsa_profiles_match_c2sp_lengths_and_import_validation() {
         let second = derive_key(id, &TEST_SEED).unwrap();
         assert_eq!(first.public_key.len(), public_len, "{id} public length");
         assert_eq!(first.secret_key.len(), secret_len, "{id} secret length");
-        assert_eq!(first.public_key, second.public_key, "{id} deterministic public");
-        assert_eq!(&first.secret_key[..], &second.secret_key[..], "{id} deterministic secret");
-        assert_eq!(first.public_key[0], 0x04, "{id} public point must be uncompressed");
+        assert_eq!(
+            first.public_key, second.public_key,
+            "{id} deterministic public"
+        );
+        assert_eq!(
+            &first.secret_key[..],
+            &second.secret_key[..],
+            "{id} deterministic secret"
+        );
+        assert_eq!(
+            first.public_key[0], 0x04,
+            "{id} public point must be uncompressed"
+        );
         assert_keypair_imports(id, &first.public_key, &first.secret_key[..]);
     }
 }

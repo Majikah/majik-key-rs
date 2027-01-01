@@ -15,8 +15,8 @@ use crate::core::keys::key_id::KeyId;
 type HmacSha256 = Hmac<Sha256>;
 
 fn hmac_sha256(key: &[u8], input: &[u8]) -> Zeroizing<[u8; 32]> {
-    let mut mac = <HmacSha256 as KeyInit>::new_from_slice(key)
-        .expect("HMAC accepts keys of every length");
+    let mut mac =
+        <HmacSha256 as KeyInit>::new_from_slice(key).expect("HMAC accepts keys of every length");
     mac.update(input);
     let digest = mac.finalize().into_bytes();
     let mut output = Zeroizing::new([0u8; 32]);
@@ -202,7 +202,10 @@ fn deterministic_ecdsa_scalar(
     Ok(candidate)
 }
 
-fn derive_profile(seed64: &[u8], profile: NistProfile) -> MajikKeyResult<(Vec<u8>, Zeroizing<Vec<u8>>)> {
+fn derive_profile(
+    seed64: &[u8],
+    profile: NistProfile,
+) -> MajikKeyResult<(Vec<u8>, Zeroizing<Vec<u8>>)> {
     if seed64.len() != 64 {
         return Err(MajikKeyError::msg(format!(
             "Expected the 64-byte BIP-39 seed, got {} bytes",
@@ -254,7 +257,11 @@ pub(crate) fn derive_nist_ecdsa(
         KeyId::EcdsaP256 => P256,
         KeyId::EcdsaP384 => P384,
         KeyId::EcdsaP521 => P521,
-        _ => return Err(MajikKeyError::msg("Requested KeyId is not a NIST ECDSA profile")),
+        _ => {
+            return Err(MajikKeyError::msg(
+                "Requested KeyId is not a NIST ECDSA profile",
+            ))
+        }
     };
     derive_profile(seed64, profile)
 }
