@@ -1,0 +1,46 @@
+name: Rust interoperability fixture export
+
+on:
+  pull_request:
+    branches:
+      - master
+    paths:
+      - ".github/workflows/rust-interop-fixtures.yml"
+      - "tests/rust_interop_export.rs"
+      - "tests/fixtures/ts-mjkc-public.bin"
+      - "tests/fixtures/ts-mjkc-private.sha256"
+
+permissions:
+  contents: write
+
+jobs:
+  export-fixtures:
+    if: github.head_ref == 'feat/rust-1.6.0-finalize-d-f'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.head_ref }}
+      - name: Install stable Rust
+        uses: dtolnay/rust-toolchain@stable
+      - name: Restore Rust build cache
+        uses: Swatinem/rust-cache@v2
+      - name: Generate Rust fixtures
+        run: cargo test --locked --test rust_interop_export -- --ignored --nocapture
+      - name: Commit generated fixtures to the temporary branch
+        env:
+          BRANCH_NAME: ${{ github.head_ref }}
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add interop-fixtures/*
+          git commit -m 'test: add generated Rust interoperability fixtures'
+          git push origin HEAD:${BRANCH_NAME}
+      - name: Upload temporary interoperability fixtures
+        uses: actions/upload-artifact@v4
+        with:
+          name: rust-typescript-interop-fixtures
+          path: interop-fixtures/*
+          if-no-files-found: error
+          retention-days: 3
