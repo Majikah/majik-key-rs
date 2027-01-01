@@ -2,6 +2,7 @@
 //!
 //! Algorithm IDs are stable wire identities; consult registry metadata to determine
 //! whether an algorithm is supported, implemented, or experimental in this crate.
+pub(crate) mod classical;
 pub mod hkdf_recipe;
 pub mod key_id;
 pub mod key_impls;
