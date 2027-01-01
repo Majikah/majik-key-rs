@@ -453,11 +453,13 @@ The borrowed handle can export one algorithm independently of the surrounding ac
 
 ```rust
 use majik_key::{KeyId, MajikKeypair};
+use zeroize::Zeroize;
 
 key.unlock(passphrase)?;
 
-let portable = key.get_keypair(KeyId::MlDsa65)?.to_cbor()?;
+let mut portable = key.get_keypair(KeyId::MlDsa65)?.to_cbor()?;
 let standalone = MajikKeypair::from_cbor(&portable)?;
+portable.zeroize();
 
 // The account mnemonic proves key provenance; the passphrase authorizes the vault write.
 destination.add_keypair(&standalone, account_mnemonic, destination_passphrase)?;
@@ -489,7 +491,7 @@ let mut bundle = key.compose_keypair(&[
 ])?;
 
 assert_eq!(bundle.purpose().as_str(), "mixed");
-let public_bundle = bundle.public()?;
+let _public_bundle = bundle.public()?;
 let mut private_bundle = bundle.private()?;
 
 // Keep the private export in zeroizing storage and wipe it after use.
