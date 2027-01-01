@@ -1,0 +1,43 @@
+name: Temporary TypeScript 1.6 vector generator
+
+on:
+  pull_request:
+    branches: [master]
+    types: [opened, reopened, synchronize]
+
+permissions:
+  contents: read
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the Rust PR
+        uses: actions/checkout@v4
+      - name: Check out the TypeScript 1.6.0 reference
+        uses: actions/checkout@v4
+        with:
+          repository: Majikah/majik-key
+          ref: a3d04663525894e6a5195815e996ccaac206366f
+          path: ts-reference
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: ts-reference/package-lock.json
+      - name: Install TypeScript reference dependencies
+        working-directory: ts-reference
+        run: npm ci
+      - name: Build TypeScript reference
+        working-directory: ts-reference
+        run: npm run build
+      - name: Generate cross-language keypair vectors
+        run: node .github/scripts/generate-ts-1.6.0-vectors.mjs
+      - name: Upload TypeScript 1.6.0 vector artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ts-v1.6.0-derived-keypairs
+          path: tests/fixtures/ts-v1.6.0-derived-keypairs.json
+          if-no-files-found: error
+          retention-days: 1
