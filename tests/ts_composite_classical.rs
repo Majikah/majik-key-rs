@@ -1,0 +1,129 @@
+//! Regression coverage for TypeScript 1.6.0 composite and classical key derivation.
+
+use majik_key::{algorithm, derive_key, enableable_key_ids, known_key_ids, KeyId, MajikKeypair};
+use serde_json::json;
+
+const TEST_SEED: [u8; 64] = [0x5a; 64];
+
+fn assert_keypair_imports(id: KeyId, public: &[u8], private: &[u8]) {
+    let value = json!({
+        "id": id.as_str(),
+        "public": public,
+        "private": private,
+    });
+    assert!(
+        MajikKeypair::from_json_value(&value).is_ok(),
+        "expected {id} public/private material to pass the registry validator"
+    );
+}
+
+#[test]
+fn registry_knows_all_type_script_1_6_0_classical_and_composite_ids() {
+    let expected = [
+        KeyId::Ed448,
+        KeyId::X448,
+        KeyId::EcdsaP256,
+        KeyId::EcdsaP384,
+        KeyId::EcdsaP521,
+        KeyId::EcdsaSecp256k1,
+        KeyId::EcdsaBrainpoolP256r1,
+        KeyId::EcdsaBrainpoolP384r1,
+        KeyId::EcdsaBrainpoolP512r1,
+        KeyId::Rsa2048,
+        KeyId::Rsa3072,
+        KeyId::Rsa4096,
+        KeyId::CompositeMlDsa44Ed25519,
+        KeyId::CompositeMlDsa65Ed25519,
+        KeyId::CompositeMlDsa65EcdsaP256,
+    ];
+    let known = known_key_ids(None);
+    for id in expected {
+        assert!(known.contains(&id), "registry is missing {id}");
+    }
+    assert!(enableable_key_ids().contains(&KeyId::CompositeMlDsa44Ed25519));
+    assert!(enableable_key_ids().contains(&KeyId::CompositeMlDsa65Ed25519));
+    assert!(enableable_key_ids().contains(&KeyId::EcdsaSecp256k1));
+    for id in [
+        KeyId::Ed448,
+        KeyId::X448,
+        KeyId::EcdsaP256,
+        KeyId::EcdsaP384,
+        KeyId::EcdsaP521,
+        KeyId::EcdsaBrainpoolP256r1,
+        KeyId::EcdsaBrainpoolP384r1,
+        KeyId::EcdsaBrainpoolP512r1,
+        KeyId::Rsa2048,
+        KeyId::Rsa3072,
+        KeyId::Rsa4096,
+        KeyId::CompositeMlDsa65EcdsaP256,
+    ] {
+        assert!(!algorithm(id).implemented, "{id} must remain disabled until implemented");
+        assert!(!enableable_key_ids().contains(&id));
+    }
+}
+
+#[test]
+fn composite_ml_dsa44_ed25519_is_an_independent_registered_pair() {
+    let composite = derive_key(KeyId::CompositeMlDsa44Ed25519, &TEST_SEED).unwrap();
+    let standalone_ml = derive_key(KeyId::MlDsa44, &TEST_SEED).unwrap();
+    let standalone_ed = derive_key(KeyId::Ed25519, &TEST_SEED).unwrap();
+
+    assert_eq!(composite.public_key.len(), 1344);
+    assert_eq!(composite.secret_key.len(), 64);
+    assert_eq!(composite.public_key[..1312].len(), standalone_ml.public_key.len());
+    assert_ne!(&composite.public_key[..1312], standalone_ml.public_key.as_slice());
+    assert_ne!(&composite.public_key[1312..], standalone_ed.public_key.as_slice());
+    assert_ne!(&composite.secret_key[32..], &standalone_ed.secret_key[..32]);
+
+    assert_keypair_imports(
+        KeyId::CompositeMlDsa44Ed25519,
+        &composite.public_key,
+        &composite.secret_key,
+    );
+}
+
+#[test]
+fn composite_ml_dsa65_ed25519_is_an_independent_registered_pair() {
+    let composite = derive_key(KeyId::CompositeMlDsa65Ed25519, &TEST_SEED).unwrap();
+    let standalone_ml = derive_key(KeyId::MlDsa65, &TEST_SEED).unwrap();
+    let standalone_ed = derive_key(KeyId::Ed25519, &TEST_SEED).unwrap();
+
+    assert_eq!(composite.public_key.len(), 1984);
+    assert_eq!(composite.secret_key.len(), 64);
+    assert_ne!(&composite.public_key[..1952], standalone_ml.public_key.as_slice());
+    assert_ne!(&composite.public_key[1952..], standalone_ed.public_key.as_slice());
+    assert_ne!(&composite.secret_key[32..], &standalone_ed.secret_key[..32]);
+
+    assert_keypair_imports(
+        KeyId::CompositeMlDsa65Ed25519,
+        &composite.public_key,
+        &composite.secret_key,
+    );
+}
+
+#[test]
+fn native_composite_profiles_do_not_reuse_each_others_component_seeds() {
+    let c44 = derive_key(KeyId::CompositeMlDsa44Ed25519, &TEST_SEED).unwrap();
+    let c65 = derive_key(KeyId::CompositeMlDsa65Ed25519, &TEST_SEED).unwrap();
+
+    assert_ne!(&c44.secret_key[32..], &c65.secret_key[32..]);
+    assert!(derive_key(KeyId::CompositeMlDsa65EcdsaP256, &TEST_SEED).is_err());
+}
+
+#[test]
+fn secp256k1_seeded_keygen_is_deterministic_and_validates_uncompressed_sec1() {
+    let first = derive_key(KeyId::EcdsaSecp256k1, &TEST_SEED).unwrap();
+    let second = derive_key(KeyId::EcdsaSecp256k1, &TEST_SEED).unwrap();
+
+    assert_eq!(first.public_key.len(), 65);
+    assert_eq!(first.public_key[0], 0x04);
+    assert_eq!(first.secret_key.len(), 32);
+    assert_eq!(first.public_key, second.public_key);
+    assert_eq!(&first.secret_key[..], &second.secret_key[..]);
+
+    assert_keypair_imports(
+        KeyId::EcdsaSecp256k1,
+        &first.public_key,
+        &first.secret_key,
+    );
+}
