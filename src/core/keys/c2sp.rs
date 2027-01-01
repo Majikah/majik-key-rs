@@ -4,9 +4,9 @@
 //! the TypeScript implementation and the C2SP deterministic-keygen profile.
 //! The DRBG state and intermediate candidate buffers are zeroized on drop.
 
-use hmac::{Hmac, Mac};
+use hmac::{Hmac, KeyInit, Mac};
 use sha2::Sha256;
-use zeroize::{Zeroize, Zeroizing};
+use zeroize::Zeroizing;
 
 use crate::core::error::{MajikKeyError, MajikKeyResult};
 use crate::core::keys::hkdf_recipe::derive_seed_hkdf_with_info;
@@ -15,7 +15,7 @@ use crate::core::keys::key_id::KeyId;
 type HmacSha256 = Hmac<Sha256>;
 
 fn hmac_sha256(key: &[u8], input: &[u8]) -> Zeroizing<[u8; 32]> {
-    let mut mac = <HmacSha256 as Mac>::new_from_slice(key)
+    let mut mac = <HmacSha256 as KeyInit>::new_from_slice(key)
         .expect("HMAC accepts keys of every length");
     mac.update(input);
     let digest = mac.finalize().into_bytes();
@@ -223,19 +223,19 @@ fn derive_profile(seed64: &[u8], profile: NistProfile) -> MajikKeyResult<(Vec<u8
 
     let public = match profile.id {
         KeyId::EcdsaP256 => {
-            use p256::elliptic_curve::sec1::ToEncodedPoint;
+            use p256::elliptic_curve::sec1::ToSec1Point;
             let secret = p256::SecretKey::from_slice(&scalar)
                 .map_err(|_| MajikKeyError::crypto("Invalid C2SP P-256 scalar"))?;
-            secret.public_key().to_encoded_point(false).as_bytes().to_vec()
+            secret.public_key().to_sec1_point(false).as_bytes().to_vec()
         }
         KeyId::EcdsaP384 => {
-            use p384::elliptic_curve::sec1::ToEncodedPoint;
+            use p384::elliptic_curve::sec1::ToSec1Point;
             let secret = p384::SecretKey::from_slice(&scalar)
                 .map_err(|_| MajikKeyError::crypto("Invalid C2SP P-384 scalar"))?;
             secret.public_key().to_encoded_point(false).as_bytes().to_vec()
         }
         KeyId::EcdsaP521 => {
-            use p521::elliptic_curve::sec1::ToEncodedPoint;
+            use p521::elliptic_curve::sec1::ToSec1Point;
             let secret = p521::SecretKey::from_slice(&scalar)
                 .map_err(|_| MajikKeyError::crypto("Invalid C2SP P-521 scalar"))?;
             secret.public_key().to_encoded_point(false).as_bytes().to_vec()
