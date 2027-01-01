@@ -174,7 +174,7 @@ pub static KEY_ALGORITHMS: LazyLock<BTreeMap<KeyId, KeyAlgorithmDefinition>> = L
         def(CompositeMlDsa65Ed25519, Signature, "RFC 10073 / RFC 10082; ETSI TS 119 312 V2.2.1",
             hkdf_with_info(CompositeMlDsa65Ed25519,
                 "majik/v1/pq:composite-ml-dsa-65-ed25519/component-separated-v1",
-                "ML-DSA-44 and Ed25519 seeds are independently HKDF-expanded with distinct component labels; neither component reuses a standalone key."),
+                "ML-DSA-65 and Ed25519 seeds are independently HKDF-expanded with distinct component labels; neither component reuses a standalone key."),
             implemented()),
         def(CompositeMlDsa65EcdsaP256, Signature, "RFC 10073 / RFC 10082; ETSI TS 119 312 V2.2.1",
             hkdf_with_info(CompositeMlDsa65EcdsaP256,
