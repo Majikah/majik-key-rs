@@ -44,7 +44,9 @@ use zeroize::{Zeroize, Zeroizing};
 
 use crate::core::crypto::crypto_provider::{derive_ed25519_from_seed, MlKemKeypair};
 use crate::core::error::{MajikKeyError, MajikKeyResult};
-use crate::core::keys::hkdf_recipe::derive_seed_hkdf;
+use crate::core::keys::hkdf_recipe::{derive_seed_hkdf, derive_seed_hkdf_with_info};
+use crate::core::keys::classical::derive_secp256k1;
+use ed25519_dalek::SigningKey as Ed25519SigningKey;
 use crate::core::keys::key_id::KeyId;
 
 // ── frozen legacy-v1 recipe constants (do not "tidy" these) ──
@@ -240,6 +242,67 @@ fn derive_slh_dsa(id: KeyId, seed64: &[u8]) -> MajikKeyResult<DerivedKeypair> {
     })
 }
 
+
+fn derive_composite_ml_dsa_44_ed25519(seed64: &[u8]) -> MajikKeyResult<DerivedKeypair> {
+    assert_seed(seed64)?;
+    let id = KeyId::CompositeMlDsa44Ed25519;
+    let ml_info = format!("majik/v1/{}/component/ml-dsa-44", id.as_str());
+    let ed_info = format!("majik/v1/{}/component/ed25519", id.as_str());
+    let ml_seed = derive_seed_hkdf_with_info(seed64, &ml_info, 32)?;
+    let ed_seed = derive_seed_hkdf_with_info(seed64, &ed_info, 32)?;
+    let ml_seed_array = Zeroizing::new(<[u8; 32]>::try_from(&ml_seed[..]).map_err(|_| {
+        MajikKeyError::crypto("ML-DSA-44 composite seed must contain exactly 32 bytes")
+    })?);
+    let ed_seed_array = Zeroizing::new(<[u8; 32]>::try_from(&ed_seed[..]).map_err(|_| {
+        MajikKeyError::crypto("Ed25519 composite seed must contain exactly 32 bytes")
+    })?);
+
+    let (ml_public, ml_secret) = fips204::ml_dsa_44::KG::keygen_from_seed(&ml_seed_array);
+    let _ml_secret = Zeroizing::new(ml_secret.into_bytes());
+    let ed_public = Ed25519SigningKey::from_bytes(&ed_seed_array)
+        .verifying_key()
+        .to_bytes();
+
+    let mut public_key = Vec::with_capacity(1344);
+    public_key.extend_from_slice(&ml_public.into_bytes());
+    public_key.extend_from_slice(&ed_public);
+
+    let mut secret_key = Zeroizing::new(Vec::with_capacity(64));
+    secret_key.extend_from_slice(&ml_seed_array[..]);
+    secret_key.extend_from_slice(&ed_seed_array[..]);
+    Ok(DerivedKeypair { public_key, secret_key })
+}
+
+fn derive_composite_ml_dsa_65_ed25519(seed64: &[u8]) -> MajikKeyResult<DerivedKeypair> {
+    assert_seed(seed64)?;
+    let id = KeyId::CompositeMlDsa65Ed25519;
+    let ml_info = format!("majik/v1/{}/component/ml-dsa-65", id.as_str());
+    let ed_info = format!("majik/v1/{}/component/ed25519", id.as_str());
+    let ml_seed = derive_seed_hkdf_with_info(seed64, &ml_info, 32)?;
+    let ed_seed = derive_seed_hkdf_with_info(seed64, &ed_info, 32)?;
+    let ml_seed_array = Zeroizing::new(<[u8; 32]>::try_from(&ml_seed[..]).map_err(|_| {
+        MajikKeyError::crypto("ML-DSA-65 composite seed must contain exactly 32 bytes")
+    })?);
+    let ed_seed_array = Zeroizing::new(<[u8; 32]>::try_from(&ed_seed[..]).map_err(|_| {
+        MajikKeyError::crypto("Ed25519 composite seed must contain exactly 32 bytes")
+    })?);
+
+    let (ml_public, ml_secret) = fips204::ml_dsa_65::KG::keygen_from_seed(&ml_seed_array);
+    let _ml_secret = Zeroizing::new(ml_secret.into_bytes());
+    let ed_public = Ed25519SigningKey::from_bytes(&ed_seed_array)
+        .verifying_key()
+        .to_bytes();
+
+    let mut public_key = Vec::with_capacity(1984);
+    public_key.extend_from_slice(&ml_public.into_bytes());
+    public_key.extend_from_slice(&ed_public);
+
+    let mut secret_key = Zeroizing::new(Vec::with_capacity(64));
+    secret_key.extend_from_slice(&ml_seed_array[..]);
+    secret_key.extend_from_slice(&ed_seed_array[..]);
+    Ok(DerivedKeypair { public_key, secret_key })
+}
+
 // ── web3 (BIP-32) ───────────────────────────────────────────────────────────
 
 fn derive_bip32(seed64: &[u8], path: &str, what: &str) -> MajikKeyResult<DerivedKeypair> {
@@ -273,6 +336,9 @@ pub fn is_derivable(id: KeyId) -> bool {
         id,
         X25519
             | Ed25519
+            | CompositeMlDsa44Ed25519
+            | CompositeMlDsa65Ed25519
+            | EcdsaSecp256k1
             | MlKem512
             | MlKem768
             | MlKem1024
@@ -302,6 +368,12 @@ pub fn derive_key(id: KeyId, seed64: &[u8]) -> MajikKeyResult<DerivedKeypair> {
     match id {
         X25519 => derive_x25519(seed64),
         Ed25519 => derive_ed25519(seed64),
+        CompositeMlDsa44Ed25519 => derive_composite_ml_dsa_44_ed25519(seed64),
+        CompositeMlDsa65Ed25519 => derive_composite_ml_dsa_65_ed25519(seed64),
+        EcdsaSecp256k1 => {
+            let (public_key, secret_key) = derive_secp256k1(seed64)?;
+            Ok(DerivedKeypair { public_key, secret_key })
+        }
         MlKem768 => derive_ml_kem_768(seed64),
         MlDsa87 => derive_ml_dsa_87_legacy(seed64),
         Btc => derive_bip32(seed64, LEGACY_BTC_PATH, "Bitcoin"),
