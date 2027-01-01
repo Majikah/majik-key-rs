@@ -135,6 +135,11 @@ impl MajikCompositeKeypair {
                     "Native RFC 10073 composite keys cannot be nested in an MJKC bundle",
                 ));
             }
+            if definition.purpose == KeyPurpose::Wallet {
+                return Err(MajikKeyError::msg(
+                    "Wallet key views cannot be included in a cryptographic keypair bundle",
+                ));
+            }
             if !purposes.contains(&definition.purpose) {
                 purposes.push(definition.purpose);
             }

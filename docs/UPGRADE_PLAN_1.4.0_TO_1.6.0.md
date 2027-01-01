@@ -69,9 +69,11 @@ Prefer dedicated, cohesive modules for the more involved additions (for example,
 
 ### Implementation PR progress
 
-**Current implementation PR:** [#11](https://github.com/Majikah/majik-key-rs/pull/11)  
-**Verified algorithm/test commit:** `3ff64a8c01a6f681f3912ff62341bad73fa8ff65`  
-**Verified CI:** [run #53127902040](https://github.com/Majikah/majik-key-rs/actions/runs/53127902040)
+**Consolidated completion PR:** [#12](https://github.com/Majikah/majik-key-rs/pull/12)  
+**Branch:** `feat/rust-1.6.0-finalize-d-f`  
+**Merged A–C baseline:** `77e28baaa8d218dc31b2430ae5811928e8367737`
+
+Phases A–C were merged in PR #11. PR #12 implements MJKC v1 composition, extends standalone keypair and account lifecycle tests, and prepares the crate and documentation for the 1.6.0 release. The PR remains draft while the final CI run and the explicitly identified TypeScript↔Rust container-level release gates are outstanding.
 
 The implementation for Phases A–C is complete and has passed cross-language keypair verification:
 
@@ -86,7 +88,7 @@ The implementation for Phases A–C is complete and has passed cross-language ke
 
 **Security boundaries:** RSA remains experimental because its big-integer generation and validation are variable-time. Ed448/X448 are marked experimental in the Rust registry because the selected provider is not independently audited. Brainpool P-512 uses an attributed in-tree curve adaptation; third-party licensing details are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). No FIPS 140 validation or independent cryptographic audit is claimed. See [KEY_ALGORITHM_PROFILES_1.6.0.md](KEY_ALGORITHM_PROFILES_1.6.0.md) for exact encodings and profile limitations.
 
-The algorithm and keypair work in Phases A–C is complete. Broader Phase E account-format interoperability work (TypeScript ↔ Rust account JSON and MJKKEY v1 account fixtures), dedicated secret-wipe observation tests, and additional general adversarial account tests are still follow-up work. Phase D MJKC composition and Phase F release preparation remain deliberately unstarted; they must be handled in subsequent PRs rather than folded into this implementation wave.
+Phases A–C are complete and merged in PR #11. PR #12 now implements the Rust MJKC v1 composition API, adds Rust byte-array JSON/Base64 JSON/CBOR tests for all fifteen new classical and native composite profiles, expands the full profile account lifecycle to cover JSON and MJKKEY v1 round trips, and updates the package metadata and public documentation to 1.6.0. Container-level TypeScript↔Rust MJKC and account JSON/MJKKEY fixtures are not yet available, and dedicated low-level temporary-secret wipe observation plus broader adversarial account-import tests remain open. The 1.6.0 release is therefore prepared in source but is not yet ready to publish.
 
 ### Phase A — registry and derivation foundation
 
@@ -154,59 +156,54 @@ audited; all RSA and Brainpool profiles remain experimental.
 The upgrade does not add DSA/DSS, RSA below 2048 bits, SHA-1 / MD5
 profiles, obsolete curves, or a new Falcon / FN-DSA alias.
 
-### Phase D — ordered MJKC keypair composition (TypeScript PR #12)
+### Phase D — ordered MJKC keypair composition
 
-Add an owned Rust counterpart to TypeScript's `MajikCompositeKeypair` and a synchronous `MajikKey::compose_keypair(&[KeyId])`-style account method.
+Implemented in PR #12 as a generic container for independent stored keypairs.
 
-- [ ] Require the source account to be unlocked.
-- [ ] Accept the same input bounds as TypeScript: 2–64 requested IDs; remove duplicates by first occurrence; require 2–16 distinct resulting components.
-- [ ] Require each component to be present as a stored keypair on that account. Reject missing keys, derived-only views, wallet-purpose keys, and native RFC 10073 `COMPOSITE_*` keys.
-- [ ] Allow signature, key-agreement, and KEM components, including mixed-purpose bundles.
-- [ ] Preserve first-occurrence ordering in the component list and encoded bundle.
-- [ ] Expose a descriptive `cmp:` identifier, ordered component algorithms, unique component purposes, and a single-or-`mixed` purpose value. Do not add `mixed` to the persisted registry `KeyPurpose` enum if that would alter its account/registry serialization contract; use a composition-specific type.
-- [ ] Own detached private component copies in zeroizing Rust storage. Do not borrow secrets from the account after the composition operation.
-- [ ] Avoid deriving `Clone` for secret-bearing bundle types. Provide explicit component access that returns zeroizing private copies.
-- [ ] Provide an explicit destroy/dispose operation where useful, and ensure `Drop` wipes retained secret buffers. Returned private encodings / component copies must also use the crate's zeroizing secret-byte type.
-- [ ] Implement the exact MJKC v1 encoding:
-  - 4-byte ASCII magic: `MJKC`.
-  - 1-byte version: `0x01`.
-  - 1-byte kind: `0x01` public or `0x02` private.
-  - 2-byte big-endian component count.
-  - For each component in order: 2-byte big-endian UTF-8 ID length, ID bytes, 4-byte big-endian material length, then key bytes.
-- [ ] Enforce the TypeScript limits: 16 distinct components, 64 KiB per component, and 2 MiB per encoded bundle.
-- [ ] Ensure public and private bundles are encoded independently and that no encoding can exceed the validated size limits.
-- [ ] Add fixed encoding vectors, round-trip and ordering tests, duplicate tests, purpose tests, wallet / derived / native-composite rejection tests, size and truncation tests, and destroy / Drop lifecycle tests.
-- [ ] Document that MJKC is a versioned container for independent keypairs. It is not a signature combiner, KEM combiner, permanent `KeyId`, RFC 10073 composite key, PKCS#8, SPKI, CMS, or X.509 object.
-
+- [x] Require the source account to be unlocked before copying private material.
+- [x] Accept 2–64 requested IDs; remove duplicates by first occurrence; require 2–16 distinct resulting components.
+- [x] Require each component to be present as a stored keypair on the account; reject missing and derived-only views.
+- [x] Reject wallet-purpose keys and native RFC 10073 composite IDs.
+- [x] Allow signature, key-agreement, and KEM components, including mixed-purpose bundles.
+- [x] Preserve first-occurrence ordering in component metadata and encoded output.
+- [x] Expose a descriptive cmp: identifier, ordered algorithms, unique ordered purposes, and a composition-specific single-or-mixed purpose type without changing persisted KeyPurpose.
+- [x] Own detached private component copies in zeroizing Rust storage; avoid Clone for secret-bearing bundle types.
+- [x] Provide detached component access with zeroizing private copies, explicit destroy/dispose, and Drop cleanup.
+- [x] Implement the exact MJKC v1 8-byte header and length-prefixed component record format.
+- [x] Enforce the 16-component, 64 KiB-per-component, and 2 MiB-per-bundle limits with checked length arithmetic.
+- [x] Test byte layout, component ordering, duplicate de-duplication, mixed purpose metadata, missing/derived/wallet/native-composite rejection, locked-account rejection, detached lifetime after account lock, and destroy behavior.
+- [x] Document MJKC as a transport container for independent keypairs, not a signature/KEM combiner, permanent KeyId, RFC 10073 key, PKCS#8, SPKI, CMS, or X.509 object.
+- [ ] Add and check in a TypeScript-generated MJKC v1 byte-for-byte golden fixture consumed by Rust. Current Rust unit tests pin the format layout, but are not a substitute for a generated cross-language fixture.
 ### Phase E — validators, account lifecycle, and cross-language parity
 
-The algorithm-specific validator and account-lifecycle requirements needed for
-Phases A–C are covered. The wider cross-language account serialization work is
-still separate.
+The algorithm-specific validators and keypair derivation vectors from Phases A–C remain complete. PR #12 extends Rust portability and account-level regression coverage.
 
 - [x] Extend the registry-aware validator for all twelve classical identifiers and all three native composite profiles; enforce exact lengths and public/private correspondence.
 - [x] Validate each component of all three native composite keypairs independently and verify their composed public layouts.
 - [x] Validate RSA public/private correspondence from strict PKCS#1 DER material, including modulus size, exponent, primes, and CRT relationships.
-- [x] Confirm account creation and `add_keys` use the same implementation registry and derivation labels for the new profiles.
-- [x] Exercise adding the new profiles while the account is locked, JSON export/restore, unlock, secret equality, and locking again.
-- [ ] Add dedicated wipe-observation tests for algorithm-specific temporary scratch buffers and stale-handle/lock edge cases beyond the existing generic account and Rust borrowing guarantees.
-- [ ] Confirm every new identifier through standalone JSON, Base64 JSON, and CBOR import/export paths; the current new-profile import fixture directly covers standalone JSON material.
+- [x] Confirm account creation and add_keys use the same implementation registry and derivation labels for the new profiles.
+- [x] Exercise all twelve classical and all three native composite profiles through the account add/lock/unlock lifecycle, JSON export/restore, MJKKEY v1 export/import, and secret equality checks.
+- [x] Confirm all fifteen new profiles round-trip through Rust standalone byte-array JSON, Base64 JSON, and CBOR serialization/import paths.
 - [x] Add TypeScript 1.6.0-generated keypair fixtures for all twelve classical IDs and all three native composite IDs, comparing both public and private byte digests and exact lengths.
-- [ ] Add TypeScript → Rust and Rust → TypeScript account JSON and MJKKEY v1 compatibility fixtures for accounts containing classical and native composite entries.
-- [x] Add RSA DER parser boundary tests for malformed, oversized, truncated, non-canonical, wrong-tag, and trailing-data inputs.
-- [ ] Extend general adversarial coverage for unsupported account entries, duplicate IDs, and the remaining account import/restore boundaries.
-
+- [x] Keep RSA DER parser boundary tests for malformed, oversized, truncated, non-canonical, wrong-tag, and trailing-data inputs.
+- [ ] Add dedicated wipe-observation tests for algorithm-specific temporary scratch buffers and additional stale-handle/lock edge cases. MJKC ownership/destroy behavior is covered, but this item is broader than the bundle.
+- [ ] Add TypeScript → Rust and Rust → TypeScript account JSON and MJKKEY v1 fixtures for accounts containing classical and native composite entries. Current account tests prove Rust-side round trips only.
+- [ ] Extend general adversarial coverage for unsupported account entries, duplicate IDs, and remaining account import/restore boundaries.
 ### Phase F — documentation and 1.6.0 release preparation
 
-- [ ] Update the README algorithm matrix, quick-start key-selection examples, registry explanations, and Rust API overview.
-- [ ] Update / consolidate the Rust API reference and rustdoc for every new public type, enum variant, method, parameter, return value, error, and secret-handling requirement.
-- [ ] Add focused Rust design documentation for RFC 10073 component derivation and MJKC composition. Link these from the README rather than duplicating long specifications.
-- [ ] Update the crypto-agility documentation with stable / experimental / reserved / unsupported status and the distinction between native composite keys and generic bundles.
-- [ ] Document the classical key encodings and the PKCS#1-to-X.509 wrapping boundary. Do not imply this crate itself creates certificates, CSRs, or CMS/PAdES signatures.
-- [ ] Review examples so they wipe caller-owned private copies and explain that plaintext standalone and MJKC private exports are secrets.
-- [ ] Update `Cargo.toml` package version, description, and relevant keywords to 1.6.0 scope; regenerate `Cargo.lock` through Cargo rather than manually editing it.
-- [ ] Confirm docs.rs / crate package contents include all intended public documentation and no development-only artifacts.
-- [ ] Keep the current CI workflow unless a demonstrated test/build requirement makes a change necessary.
+Source and documentation preparation is implemented in PR #12. Publishing remains blocked on the cross-language release gates below.
+
+- [x] Update the README algorithm matrix, installation version, quick-start key selection, registry explanation, and API overview for 1.6.0 and MJKC.
+- [x] Add public rustdoc/JSDoc-equivalent API documentation for the new Rust MJKC public types, enum, methods, parameters, return values, errors, and secret-handling behavior.
+- [x] Add focused Rust design documentation for MJKC and retain the detailed RFC 10073 component derivation profiles in KEY_ALGORITHM_PROFILES_1.6.0.md.
+- [x] Update CRYPTO_AGILITY.md to distinguish stable, experimental, reserved, and unsupported algorithms from generic MJKC packaging.
+- [x] Document classical public/private encodings and PKCS#1 / external X.509 wrapping boundaries without implying certificate, CSR, CMS, or PAdES support.
+- [x] Update the new MJKC API example to wipe caller-owned private bundle exports.
+- [x] Update Cargo.toml package version, description, and keywords to 1.6.0; update the root package version in Cargo.lock. No dependency versions changed.
+- [ ] Verify the final crates.io package contents and ensure no development-only artifacts are included.
+- [x] Keep the existing CI workflow unchanged.
+
+## 6. Test and release gates
 
 ## 6. Test and release gates
 
@@ -229,12 +226,12 @@ Additional release checks:
 
 - [ ] All legacy and current shared vectors pass unchanged.
 - [x] New TypeScript 1.6.0 keypair public/private digests and exact lengths match for all twelve classical IDs and all three native composite profiles.
-- [ ] New MJKC v1 test vectors match byte-for-byte in both languages.
-- [ ] Rust-generated account JSON and MJKKEY v1 can be opened and unlocked by TypeScript 1.6.0, and vice versa.
+- [ ] TypeScript-generated MJKC v1 golden fixture matches Rust encoding byte-for-byte.
+- [ ] TypeScript-generated account JSON and MJKKEY v1 fixture imports in Rust, and Rust-generated account JSON/MJKKEY v1 imports in TypeScript 1.6.0.
 - [ ] The CLI can enumerate and select newly implemented registry entries without enabling reserved / unsupported entries.
 - [x] Public rustdoc builds without broken links on the current implementation head.
-- [ ] `Cargo.toml`, `Cargo.lock`, README badges / install examples, and release notes consistently identify 1.6.0.
-- [x] CI is green on implementation commit `3ff64a8c01a6f681f3912ff62341bad73fa8ff65` in [run #53127902040](https://github.com/Majikah/majik-key-rs/actions/runs/53127902040): stable fmt, Clippy, tests, rustdoc, and Rust 1.89 MSRV tests all passed.
+- [x] `Cargo.toml`, `Cargo.lock`, README install examples, and release notes consistently identify 1.6.0.
+- [ ] Final PR #12 head passes stable fmt, strict Clippy, the full locked test suite, rustdoc, and Rust 1.89 MSRV tests.
 
 ## 7. Explicit non-goals
 
@@ -251,4 +248,4 @@ Those belong in their respective protocol / signature / X.509 layers and require
 
 ## 8. Completion rule
 
-Keep this PR in draft while any Phase A–C item or its algorithm-specific validator/account-lifecycle gate remains incomplete. Phase D MJKC composition and Phase F release preparation are successor work and must not be pulled into this PR. The remaining broader Phase E account serialization and secret-wipe test items are explicitly tracked as follow-up work; they are not claimed complete by this Phase A–C implementation. Mark this PR ready only after the Phase A–C scope, its cross-language keypair vectors, and its CI gates are complete and the documentation accurately describes the delivered behaviour.
+Keep PR #12 in draft until the implementation and all mandatory code/CI gates for Phases D–F pass on the final head. Do not claim full cross-language 1.6.0 completion while the TypeScript-generated MJKC golden vector and two-way account JSON/MJKKEY fixtures remain unchecked. These are release gates, not documentation-only follow-ups. The source tree may be prepared at version 1.6.0, but the crate must not be published until the release gates are complete and independently reviewed.

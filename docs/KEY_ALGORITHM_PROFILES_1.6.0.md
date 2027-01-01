@@ -124,3 +124,12 @@ classification. Experimental status is not a security audit. In particular:
 
 Review dependency notices and limitations before enabling experimental
 profiles in production deployments.
+
+
+## Generic MJKC v1 bundles
+
+The generic MJKC v1 container is documented separately in
+[MJKC_V1.md](MJKC_V1.md). It preserves an ordered list of independent stored
+keypairs and must not be confused with the three native RFC 10073 profiles
+above. MJKC does not combine signatures or KEM/key-agreement secrets and
+does not provide an external PKCS#8/SPKI, certificate, CMS, or PAdES encoding.

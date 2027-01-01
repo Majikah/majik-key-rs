@@ -1,8 +1,6 @@
 //! MJKC v1 generic ordered keypair composition compatibility and lifecycle tests.
 
-use majik_key::{
-    CompositeKeyPurpose, KeyId, KeyPurpose, MajikKey, MajikKeyCreateOptions,
-};
+use majik_key::{CompositeKeyPurpose, KeyId, KeyPurpose, MajikKey, MajikKeyCreateOptions};
 use zeroize::Zeroize;
 
 const MNEMONIC: &str =

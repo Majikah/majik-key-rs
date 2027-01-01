@@ -103,3 +103,31 @@ downgrade or cross-language round trip cannot silently destroy material that
 this implementation cannot validate and re-encrypt safely. The TypeScript
 implementation remains the compatible Falcon reader/writer until Rust gains
 the same validated key-format support.
+
+
+## Generic ordered keypair bundles (MJKC v1)
+
+MJKC v1 is a transport container for an ordered set of independently stored
+keypairs. It is not an algorithm family, a registry entry, or a cryptographic
+combiner. Components retain their own registered algorithms and purposes.
+
+The Rust API accepts 2–64 requested IDs, removes duplicates by first
+occurrence, and requires 2–16 distinct keys to be present as stored,
+implemented, stable/experimental, non-wallet entries on an unlocked account.
+Derived wallet views and native RFC 10073 composite KeyId entries cannot be
+nested. The detached MajikCompositeKeypair owns zeroizing private material
+and emits separate public/private MJKC v1 encodings.
+
+This distinction is intentional:
+
+- A native RFC 10073 composite KeyId is one registered algorithm profile,
+  with protocol-defined composite public/private component semantics and its
+  own account-store derivation.
+- MJKC wraps several separately registered keypairs in one ordered
+  length-delimited file representation. It does not combine their operations,
+  secrets, or security properties.
+
+MJKC private output contains plaintext secrets. It is not PKCS#8, SPKI,
+OneAsymmetricKey, CMS, PAdES, or an X.509 object. No signature, KEM,
+key-agreement, transcript-binding, or downgrade-protection combiner is
+implemented by this container. See docs/MJKC_V1.md.

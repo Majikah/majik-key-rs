@@ -975,7 +975,7 @@ dependencies = [
 
 [[package]]
 name = "majik-key"
-version = "1.4.0"
+version = "1.6.0"
 dependencies = [
  "aes-gcm",
  "argon2",
