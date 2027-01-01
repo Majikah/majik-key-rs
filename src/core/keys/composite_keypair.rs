@@ -428,10 +428,9 @@ mod tests {
 
     #[test]
     fn matches_the_typescript_1_6_mjkc_v1_reference_fixture() {
-        let fixture: serde_json::Value = serde_json::from_str(include_str!(
-            "../../../tests/fixtures/ts-mjkc-v1.json"
-        ))
-        .expect("valid TypeScript MJKC v1 fixture");
+        let fixture: serde_json::Value =
+            serde_json::from_str(include_str!("../../../tests/fixtures/ts-mjkc-v1.json"))
+                .expect("valid TypeScript MJKC v1 fixture");
 
         let mut bundle = MajikCompositeKeypair::from_components(vec![
             component(
@@ -449,10 +448,7 @@ mod tests {
 
         assert_eq!(bundle.id(), fixture["id"].as_str().expect("fixture id"));
         assert_eq!(bundle.algorithms(), &[KeyId::Ed25519, KeyId::MlKem512]);
-        assert_eq!(
-            bundle.purposes(),
-            &[KeyPurpose::Signature, KeyPurpose::Kem]
-        );
+        assert_eq!(bundle.purposes(), &[KeyPurpose::Signature, KeyPurpose::Kem]);
         assert_eq!(bundle.purpose(), CompositeKeyPurpose::Mixed);
 
         let public = bundle.public().expect("MJKC public encoding");
