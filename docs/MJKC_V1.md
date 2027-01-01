@@ -113,9 +113,9 @@ The bundle is intentionally not Clone. Its owned private component buffers are z
 
 ## Compatibility and testing
 
-The MJKC v1 header and record layout mirror the TypeScript reference implementation. Rust unit tests pin the byte layout, field order, identifier representation, purpose handling, and destroy behavior. Account integration tests verify composition order, duplicate handling, eligibility boundaries, and survival after account locking.
+The MJKC v1 header and record layout mirror the TypeScript reference implementation. `tests/fixtures/ts-mjkc-v1.json` pins the public and private encodings byte-for-byte against the `encodeBundle()` routine in the TypeScript 1.6.0 source revision recorded in the fixture. It uses deliberately synthetic component octets: the vector verifies container framing, UTF-8 identifiers, big-endian lengths, order, and component boundaries, not cryptographic key validity. Rust unit tests also pin purpose handling and destroy behavior. Account integration tests verify composition order, duplicate handling, eligibility boundaries, and survival after account locking.
 
-The Rust 1.6.0 keypair known-answer fixture independently covers exact key material for the twelve classical and three native composite profiles. A separately generated TypeScript MJKC byte-for-byte fixture and TypeScript↔Rust account JSON/MJKKEY v1 fixtures are still tracked as cross-language release gates; the existence of matching keypair KATs does not by itself prove those container-level paths.
+The Rust 1.6.0 keypair known-answer fixture independently covers exact key material for the twelve classical and three native composite profiles. Two-way TypeScript↔Rust account JSON and MJKKEY v1 fixtures for expanded classical/native-composite accounts remain release gates; matching keypair KATs and the MJKC wire vector do not by themselves prove those account-container paths.
 
 ## Security considerations
 
