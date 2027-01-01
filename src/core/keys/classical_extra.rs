@@ -26,9 +26,7 @@ fn assert_seed(seed64: &[u8]) -> MajikKeyResult<()> {
 fn noble_seed(seed64: &[u8], id: KeyId, length: usize) -> MajikKeyResult<Zeroizing<Vec<u8>>> {
     assert_seed(seed64)?;
     let info = format!("majik/v1/{}/noble-seeded-keygen-v1", id.as_str());
-    Ok(Zeroizing::new(derive_seed_hkdf_with_info(
-        seed64, &info, length,
-    )?))
+    Ok(derive_seed_hkdf_with_info(seed64, &info, length)?)
 }
 
 /// Derive the RFC 8032 Ed448 seed (57 bytes) and compressed public key.
