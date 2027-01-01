@@ -22,6 +22,9 @@ use ml_kem::{
 use zeroize::Zeroizing;
 
 use crate::core::error::{MajikKeyError, MajikKeyResult};
+use crate::core::keys::classical_extra::{
+    validate_brainpool_p256, validate_brainpool_p384, validate_ed448_pair, validate_x448_pair,
+};
 use crate::core::keys::key_id::KeyId;
 use crate::core::keys::registry::{enableable_key_ids, get_algorithm};
 use crate::core::keys::types::KeyStatus;
@@ -347,11 +350,16 @@ fn validate_for_id(id: KeyId, public: &[u8], private: &[u8]) -> bool {
     match id {
         X25519 => validate_x25519(public, private),
         Ed25519 | Sol => validate_ed25519(public, private),
+        Ed448 => validate_ed448_pair(public, private),
+        X448 => validate_x448_pair(public, private),
+
         Btc | Eth => validate_secp256k1(public, private),
         EcdsaSecp256k1 => validate_secp256k1_uncompressed(public, private),
         EcdsaP256 => validate_ecdsa_p256(public, private),
         EcdsaP384 => validate_ecdsa_p384(public, private),
         EcdsaP521 => validate_ecdsa_p521(public, private),
+        EcdsaBrainpoolP256r1 => validate_brainpool_p256(public, private),
+        EcdsaBrainpoolP384r1 => validate_brainpool_p384(public, private),
         CompositeMlDsa65EcdsaP256 => validate_composite_ml_dsa_65_ecdsa_p256(public, private),
         CompositeMlDsa44Ed25519 => validate_composite_ml_dsa_44_ed25519(public, private),
         CompositeMlDsa65Ed25519 => validate_composite_ml_dsa_65_ed25519(public, private),
@@ -375,8 +383,8 @@ fn validate_for_id(id: KeyId, public: &[u8], private: &[u8]) -> bool {
         SlhDsaShake256f => validate_slh_shake_256f(public, private),
         // Rust intentionally cannot validate Falcon keys: this port does not
         // implement the Round-3 Falcon key format used by the TS implementation.
-        Ed448 | X448 | EcdsaBrainpoolP256r1 | EcdsaBrainpoolP384r1 | EcdsaBrainpoolP512r1
-        | Rsa2048 | Rsa3072 | Rsa4096 | Falcon512 | Falcon1024 | Hqc128 | Hqc192 | Hqc256
+        EcdsaBrainpoolP512r1 | Rsa2048 | Rsa3072 | Rsa4096 | Falcon512 | Falcon1024
+        | Hqc128 | Hqc192 | Hqc256
         | FnDsa512 | FnDsa1024 | Lms => false,
     }
 }
