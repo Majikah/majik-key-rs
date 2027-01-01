@@ -144,11 +144,14 @@ pub static KEY_ALGORITHMS: LazyLock<BTreeMap<KeyId, KeyAlgorithmDefinition>> = L
         def(EcdsaBrainpoolP512r1, Signature, "RFC 5639 brainpoolP512r1", hkdf(EcdsaBrainpoolP512r1),
             Opts { status: Some(KeyStatus::Experimental), implemented: false, note: Some("Registered for 1.6.0 compatibility; matching Brainpool seeded-keygen is not yet implemented in this Rust port."), ..Opts::default() }),
         def(Rsa2048, Signature, "FIPS 186-5 / RFC 8017 / C2SP deterministic-keygen", hkdf(Rsa2048),
-            Opts { status: Some(KeyStatus::Experimental), implemented: false, note: Some("Registered for 1.6.0 compatibility; deterministic RSA generation and strict PKCS#1 validation are not yet implemented in this Rust port."), ..Opts::default() }),
+            Opts { status: Some(KeyStatus::Experimental), implemented: true,
+                note: Some("C2SP deterministic RSA-2048 and strict PKCS#1 DER validation are implemented; prime generation and bignum arithmetic are variable-time. Experimental only."), ..Opts::default() }),
         def(Rsa3072, Signature, "FIPS 186-5 / RFC 8017 / C2SP deterministic-keygen", hkdf(Rsa3072),
-            Opts { status: Some(KeyStatus::Experimental), implemented: false, note: Some("Registered for 1.6.0 compatibility; deterministic RSA generation and strict PKCS#1 validation are not yet implemented in this Rust port."), ..Opts::default() }),
+            Opts { status: Some(KeyStatus::Experimental), implemented: true,
+                note: Some("C2SP deterministic RSA-3072 and strict PKCS#1 DER validation are implemented; prime generation and bignum arithmetic are variable-time. Experimental only."), ..Opts::default() }),
         def(Rsa4096, Signature, "FIPS 186-5 / RFC 8017 / C2SP deterministic-keygen", hkdf(Rsa4096),
-            Opts { status: Some(KeyStatus::Experimental), implemented: false, note: Some("Registered for 1.6.0 compatibility; deterministic RSA generation and strict PKCS#1 validation are not yet implemented in this Rust port."), ..Opts::default() }),
+            Opts { status: Some(KeyStatus::Experimental), implemented: true,
+                note: Some("C2SP deterministic RSA-4096 and strict PKCS#1 DER validation are implemented; prime generation and bignum arithmetic are variable-time. Experimental only."), ..Opts::default() }),
 
         // ── pq KEM ──
         def(MlKem512, Kem, "FIPS 203", hkdf(MlKem512), implemented()),
