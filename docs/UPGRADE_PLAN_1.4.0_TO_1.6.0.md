@@ -222,14 +222,14 @@ cargo +1.89.0 test --workspace --all-features --locked
 
 Additional release checks:
 
-- [ ] All legacy and current shared vectors pass unchanged.
+- [x] All legacy and current shared vectors pass unchanged on the verified Rust CI and MSRV test suites (run [#53132364233](https://github.com/Majikah/majik-key-rs/actions/runs/53132364233)).
 - [x] New TypeScript 1.6.0 keypair public/private digests and exact lengths match for all twelve classical IDs and all three native composite profiles.
 - [x] Pin a TypeScript 1.6.0 `encodeBundle()` reference vector for MJKC v1 and compare Rust public/private encodings byte-for-byte using synthetic component octets. This verifies the container wire contract, not cryptographic key material.
 - [ ] TypeScript-generated account JSON and MJKKEY v1 fixture imports in Rust, and Rust-generated account JSON/MJKKEY v1 imports in TypeScript 1.6.0.
 - [x] CLI `keys --supported --json` lists all 15 newly implemented classical/native-composite profiles and excludes unimplemented Falcon and reserved FN-DSA; existing CLI generation/import tests exercise selecting `pq:ml-kem-512` by alias.
 - [x] Public rustdoc builds without broken links on the current implementation head.
 - [x] `Cargo.toml`, `Cargo.lock`, README install examples, and release notes consistently identify 1.6.0.
-- [ ] Final PR #12 head passes stable fmt, strict Clippy, the full locked test suite, rustdoc, and Rust 1.89 MSRV tests.
+- [x] PR head `7c734d33fdfbbe76b0c0ba907bb36b6e8cb3e3d5` passed stable rustfmt, strict Clippy, the full locked test suite, rustdoc, and Rust 1.89 MSRV tests in run [#53132364233](https://github.com/Majikah/majik-key-rs/actions/runs/53132364233).
 
 ## 7. Explicit non-goals
 
