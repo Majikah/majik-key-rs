@@ -395,8 +395,7 @@ fn validate_for_id(id: KeyId, public: &[u8], private: &[u8]) -> bool {
         SlhDsaShake256f => validate_slh_shake_256f(public, private),
         // Rust intentionally cannot validate Falcon keys: this port does not
         // implement the Round-3 Falcon key format used by the TS implementation.
-        Falcon512 | Falcon1024 | Hqc128 | Hqc192 | Hqc256 | FnDsa512
-        | FnDsa1024 | Lms => false,
+        Falcon512 | Falcon1024 | Hqc128 | Hqc192 | Hqc256 | FnDsa512 | FnDsa1024 | Lms => false,
     }
 }
 

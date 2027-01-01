@@ -113,8 +113,6 @@ pub(crate) fn derive_brainpool_p384(
     Ok((public, scalar))
 }
 
-
-
 /// Derive BrainpoolP512r1 using Noble's deterministic seeded scalar mapping.
 pub(crate) fn derive_brainpool_p512(
     seed64: &[u8],
@@ -129,7 +127,6 @@ pub(crate) fn derive_brainpool_p512(
         .ok_or_else(|| MajikKeyError::crypto("Invalid Brainpool P-512 scalar"))?;
     Ok((public, scalar))
 }
-
 
 /// Check the Ed448 public key associated with a stored 57-byte seed.
 pub(crate) fn validate_ed448_pair(public: &[u8], private: &[u8]) -> bool {
@@ -182,8 +179,6 @@ pub(crate) fn validate_brainpool_p384(public: &[u8], private: &[u8]) -> bool {
     use bp384::elliptic_curve::sec1::ToSec1Point;
     equal_bytes(public, secret.public_key().to_sec1_point(false).as_bytes())
 }
-
-
 
 /// Check the Brainpool P-512 public/private relationship.
 pub(crate) fn validate_brainpool_p512(public: &[u8], private: &[u8]) -> bool {

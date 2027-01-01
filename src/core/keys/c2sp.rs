@@ -362,11 +362,7 @@ mod tests {
                 .decode(vector["seed"].as_str().expect("seed string"))
                 .expect("valid base64 seed");
             let pkcs8 = STANDARD
-                .decode(
-                    vector["privateKeyPkcs8"]
-                        .as_str()
-                        .expect("PKCS#8 string"),
-                )
+                .decode(vector["privateKeyPkcs8"].as_str().expect("PKCS#8 string"))
                 .expect("valid base64 PKCS#8");
 
             let expected_scalar = extract_pkcs8_ec_scalar(&pkcs8);
@@ -378,5 +374,4 @@ mod tests {
             );
         }
     }
-
 }

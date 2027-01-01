@@ -990,6 +990,7 @@ dependencies = [
  "curve25519-dalek",
  "ed25519-dalek",
  "ed448-goldilocks-plus",
+ "elliptic-curve",
  "fips204",
  "fips205",
  "getrandom 0.4.4",
@@ -1001,6 +1002,7 @@ dependencies = [
  "libc",
  "majik-contact",
  "ml-kem",
+ "nestler-primeorder",
  "num-bigint-dig",
  "num-integer",
  "num-traits",
@@ -1008,6 +1010,7 @@ dependencies = [
  "p384",
  "p521",
  "pbkdf2",
+ "primefield",
  "ripemd",
  "rpassword",
  "serde",
@@ -1052,6 +1055,39 @@ dependencies = [
  "ctutils",
  "hybrid-array",
  "num-traits",
+]
+
+[[package]]
+name = "nestler-hybrid-array"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "959c6b68bdf5a84baafcbaa84e1f409bf3004a280d04ae3344f453267f49d9ec"
+dependencies = [
+ "seq-macro",
+ "typenum",
+]
+
+[[package]]
+name = "nestler-primeorder"
+version = "0.14.0-rc.15"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "195a93b80d382836f11b4c9548df320281a6904e0840d9f5add4f9afd6228f4f"
+dependencies = [
+ "elliptic-curve",
+ "nestler-wnaf",
+ "primefield",
+]
+
+[[package]]
+name = "nestler-wnaf"
+version = "0.14.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "cf50ccb4e55227f417c7da1dee00c05bf47092ccb5f61d84f1c1661088039d02"
+dependencies = [
+ "ff",
+ "group",
+ "nestler-hybrid-array",
+ "primefield",
 ]
 
 [[package]]
@@ -1418,6 +1454,12 @@ name = "semver"
 version = "1.0.28"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8a7852d02fc848982e0c167ef163aaff9cd91dc640ba85e263cb1ce46fae51cd"
+
+[[package]]
+name = "seq-macro"
+version = "0.3.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1bc711410fbe7399f390ca1c3b60ad0f53f80e95c5eb935e52268a0e2cd49acc"
 
 [[package]]
 name = "serde"

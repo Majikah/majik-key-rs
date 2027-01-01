@@ -189,10 +189,7 @@ fn registry_order_and_enablement_match_typescript_1_6() {
     ];
     // The Rust port exposes these permanent IDs but deliberately has no
     // TypeScript-compatible implementation/validator for them yet.
-    const RUST_NOT_YET_IMPLEMENTED: [&str; 2] = [
-        "pq:falcon-512",
-        "pq:falcon-1024",
-    ];
+    const RUST_NOT_YET_IMPLEMENTED: [&str; 2] = ["pq:falcon-512", "pq:falcon-1024"];
 
     let all_ids: Vec<&str> = KeyId::ALL.iter().map(|id| id.as_str()).collect();
     assert_eq!(all_ids, TS_16_ALL_IDS.to_vec());

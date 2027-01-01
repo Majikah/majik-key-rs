@@ -60,7 +60,6 @@ fn registry_knows_all_type_script_1_6_0_classical_and_composite_ids() {
         assert!(algorithm(id).implemented, "{id} should be implemented");
         assert!(enableable_key_ids().contains(&id));
     }
-
 }
 
 #[test]

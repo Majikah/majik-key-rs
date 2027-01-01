@@ -175,10 +175,10 @@ impl primeorder::PrimeCurveParams for BrainpoolP512r1 {
 #[cfg(test)]
 mod tests {
     use super::{BrainpoolP512r1, ProjectivePoint};
-    use elliptic_curve::{Group, Curve};
+    use elliptic_curve::bigint::U512;
     use elliptic_curve::ops::Reduce;
     use elliptic_curve::sec1::{FromSec1Point, ToSec1Point};
-    use elliptic_curve::bigint::U512;
+    use elliptic_curve::{Curve, Group};
 
     #[test]
     fn generator_order_and_sec1_encoding_are_valid() {
@@ -189,20 +189,20 @@ mod tests {
 
         let encoded = generator.to_affine().to_sec1_point(false);
         assert_eq!(encoded.len(), 129);
-        let decoded = <super::AffinePoint as FromSec1Point<BrainpoolP512r1>>::from_sec1_point(&encoded)
-            .expect("valid uncompressed SEC1 point");
+        let decoded =
+            <super::AffinePoint as FromSec1Point<BrainpoolP512r1>>::from_sec1_point(&encoded)
+                .expect("valid uncompressed SEC1 point");
         assert_eq!(decoded, generator.to_affine());
     }
 }
-
 
 /// Derive an uncompressed SEC1 public point with a fixed-iteration
 /// conditional-swap-free Montgomery ladder. This avoids calling the backend's
 /// variable-time wNAF scalar multiplication for secret key material.
 pub(crate) fn public_key_from_scalar(scalar_bytes: &[u8]) -> Option<Vec<u8>> {
+    use elliptic_curve::sec1::ToSec1Point;
     use elliptic_curve::subtle::{Choice, ConditionallySelectable};
     use elliptic_curve::Group;
-    use elliptic_curve::sec1::ToSec1Point;
 
     let _validated = SecretKey::from_slice(scalar_bytes).ok()?;
     if scalar_bytes.len() != 64 {
