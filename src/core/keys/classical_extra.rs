@@ -49,11 +49,11 @@ pub(crate) fn derive_x448(
     use ed448_goldilocks_plus::x448::{PublicKey, StaticSecret};
 
     let seed = noble_seed(seed64, KeyId::X448, 56)?;
-    let bytes: [u8; 56] = seed
-        .as_slice()
-        .try_into()
-        .map_err(|_| MajikKeyError::crypto("Invalid X448 seed length"))?;
-    let secret = StaticSecret::from(bytes);
+    let bytes = Zeroizing::new(
+        <[u8; 56]>::try_from(seed.as_slice())
+            .map_err(|_| MajikKeyError::crypto("Invalid X448 seed length"))?,
+    );
+    let secret = StaticSecret::from(*bytes);
     let public = PublicKey::from(&secret).to_bytes().to_vec();
     Ok((public, Zeroizing::new(seed.to_vec())))
 }
@@ -74,7 +74,7 @@ fn noble_brainpool_scalar(
     let modulus = &order - &one;
     let hash = Zeroizing::new(BigUint::from_bytes_be(seed));
     let scalar = Zeroizing::new((&*hash % &modulus) + &one);
-    let raw = scalar.to_bytes_be();
+    let raw = Zeroizing::new(scalar.to_bytes_be());
     if raw.len() > scalar_length {
         return Err(MajikKeyError::crypto(
             "Brainpool scalar does not fit its curve encoding",
@@ -141,7 +141,8 @@ pub(crate) fn validate_x448_pair(public: &[u8], private: &[u8]) -> bool {
     let Ok(bytes) = <[u8; 56]>::try_from(private) else {
         return false;
     };
-    let secret = StaticSecret::from(bytes);
+    let bytes = Zeroizing::new(bytes);
+    let secret = StaticSecret::from(*bytes);
     let derived = PublicKey::from(&secret).to_bytes();
     equal_bytes(public, &derived)
 }
