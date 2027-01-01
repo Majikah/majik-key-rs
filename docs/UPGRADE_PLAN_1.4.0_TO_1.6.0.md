@@ -173,7 +173,7 @@ Implemented in PR #12 as a generic container for independent stored keypairs.
 - [x] Enforce the 16-component, 64 KiB-per-component, and 2 MiB-per-bundle limits with checked length arithmetic.
 - [x] Test byte layout, component ordering, duplicate de-duplication, mixed purpose metadata, missing/derived/wallet/native-composite rejection, locked-account rejection, detached lifetime after account lock, and destroy behavior.
 - [x] Document MJKC as a transport container for independent keypairs, not a signature/KEM combiner, permanent KeyId, RFC 10073 key, PKCS#8, SPKI, CMS, or X.509 object.
-- [ ] Add and check in a TypeScript-generated MJKC v1 byte-for-byte golden fixture consumed by Rust. Current Rust unit tests pin the format layout, but are not a substitute for a generated cross-language fixture.
+- [x] Check in and consume a pinned TypeScript 1.6.0 `encodeBundle()` reference vector for MJKC v1. Rust compares its public/private encodings byte-for-byte using synthetic component octets; this validates the container wire format, not cryptographic key material.
 ### Phase E — validators, account lifecycle, and cross-language parity
 
 The algorithm-specific validators and keypair derivation vectors from Phases A–C remain complete. PR #12 extends Rust portability and account-level regression coverage.
