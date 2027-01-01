@@ -31,7 +31,7 @@ DSA/DSS, RSA below 2048 bits, SHA-1/MD5 signature profiles, and obsolete curves 
 
 The BIP-39 seed is expanded through algorithm-specific, domain-separated derivation contexts. Existing X25519 and Ed25519 recipes are compatibility contracts and must not be silently altered. New algorithms use distinct contexts based on their permanent KeyId.
 
-The Rust implementation uses two main deterministic profile approaches:
+The Rust implementation uses three main deterministic profile approaches:
 
 - NIST ECDSA P-256, P-384, and P-521 use the C2SP deterministic key-generation procedure based on HMAC_DRBG-SHA-256, including curve-specific personalization and valid scalar selection.
 - Ed448, X448, secp256k1, and Brainpool profiles use their registered seeded-key-generation contexts and pinned Rust providers.
