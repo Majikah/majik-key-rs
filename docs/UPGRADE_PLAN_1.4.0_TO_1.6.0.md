@@ -187,7 +187,8 @@ The algorithm-specific validators and keypair derivation vectors from Phases A�
 - [x] Add TypeScript 1.6.0-generated keypair fixtures for all twelve classical IDs and all three native composite IDs, comparing both public and private byte digests and exact lengths.
 - [x] Keep RSA DER parser boundary tests for malformed, oversized, truncated, non-canonical, wrong-tag, and trailing-data inputs.
 - [ ] Add dedicated wipe-observation tests for algorithm-specific temporary scratch buffers and additional stale-handle/lock edge cases. MJKC ownership/destroy behavior is covered, but this item is broader than the bundle.
-- [ ] Add TypeScript → Rust and Rust → TypeScript account JSON and MJKKEY v1 fixtures for accounts containing classical and native composite entries. Current account tests prove Rust-side round trips only.
+- [x] Import TypeScript 1.6.0-generated account JSON and MJKKEY v1 fixtures in Rust, verify all fifteen newly implemented profiles, and compare public MJKC bytes plus a digest of the private MJKC encoding. Both importer tests passed in [Rust CI run #53134880281](https://github.com/Majikah/majik-key-rs/actions/runs/53134880281).
+- [x] Import Rust-generated account JSON and MJKKEY v1 fixtures in TypeScript 1.6.0, and compare Rust/TypeScript MJKC public bytes plus private-encoding digest. All three TypeScript interoperability tests passed in [run #53135035799](https://github.com/Majikah/majik-key/actions/runs/53135035799) (the temporary harness was not merged).
 - [ ] Extend general adversarial coverage for unsupported account entries, duplicate IDs, and remaining account import/restore boundaries.
 ### Phase F — documentation and 1.6.0 release preparation
 
@@ -200,7 +201,7 @@ Source and documentation preparation is implemented in PR #12. Publishing remain
 - [x] Document classical public/private encodings and PKCS#1 / external X.509 wrapping boundaries without implying certificate, CSR, CMS, or PAdES support.
 - [x] Update the new MJKC API example to wipe caller-owned private bundle exports.
 - [x] Update Cargo.toml package version, description, and keywords to 1.6.0; update the root package version in Cargo.lock. No dependency versions changed.
-- [ ] Verify the final crates.io package contents and ensure no development-only artifacts are included.
+- [x] Verify the crate archive file list with `cargo package --list --locked`; repository-only `.github` workflows, contributor/funding metadata, the upgrade tracker, and temporary exporters are excluded. Public `SECURITY.md`, specifications, API docs, license, CLI docs, source, and test fixtures remain included (audit [run #53136219676](https://github.com/Majikah/majik-key-rs/actions/runs/53136219676)).
 - [x] Keep the existing CI workflow unchanged.
 
 ## 6. Test and release gates
@@ -225,11 +226,11 @@ Additional release checks:
 - [x] All legacy and current shared vectors pass unchanged on the verified Rust CI and MSRV test suites (run [#53132364233](https://github.com/Majikah/majik-key-rs/actions/runs/53132364233)).
 - [x] New TypeScript 1.6.0 keypair public/private digests and exact lengths match for all twelve classical IDs and all three native composite profiles.
 - [x] Pin a TypeScript 1.6.0 `encodeBundle()` reference vector for MJKC v1 and compare Rust public/private encodings byte-for-byte using synthetic component octets. This verifies the container wire contract, not cryptographic key material.
-- [ ] TypeScript-generated account JSON and MJKKEY v1 fixture imports in Rust, and Rust-generated account JSON/MJKKEY v1 imports in TypeScript 1.6.0.
+- [x] Two-way TypeScript 1.6.0 ↔ Rust account JSON and MJKKEY v1 interoperability; MJKC public encodings and private-encoding digests also match (Rust run [#53134880281](https://github.com/Majikah/majik-key-rs/actions/runs/53134880281), TypeScript run [#53135035799](https://github.com/Majikah/majik-key/actions/runs/53135035799)).
 - [x] CLI `keys --supported --json` lists all 15 newly implemented classical/native-composite profiles and excludes unimplemented Falcon and reserved FN-DSA; existing CLI generation/import tests exercise selecting `pq:ml-kem-512` by alias.
 - [x] Public rustdoc builds without broken links on the current implementation head.
 - [x] `Cargo.toml`, `Cargo.lock`, README install examples, and release notes consistently identify 1.6.0.
-- [x] PR head `7c734d33fdfbbe76b0c0ba907bb36b6e8cb3e3d5` passed stable rustfmt, strict Clippy, the full locked test suite, rustdoc, and Rust 1.89 MSRV tests in run [#53132364233](https://github.com/Majikah/majik-key-rs/actions/runs/53132364233).
+- [x] Rust CI and Rust 1.89 MSRV tests passed with the new TypeScript account/MJKKEY fixtures in run [#53134880281](https://github.com/Majikah/majik-key-rs/actions/runs/53134880281). Final post-cleanup PR head CI is the final acceptance check.
 
 ## 7. Explicit non-goals
 
@@ -246,4 +247,4 @@ Those belong in their respective protocol / signature / X.509 layers and require
 
 ## 8. Completion rule
 
-Keep PR #12 in draft until the implementation and all mandatory code/CI gates for Phases D–F pass on the final head. Do not claim full account-container interoperability while the two-way TypeScript↔Rust account JSON/MJKKEY v1 fixtures remain unchecked. The source-derived MJKC byte vector pins the framing and length-prefix contract, but it is not a substitute for exercising the TypeScript runtime or the account formats. The source tree may be prepared at version 1.6.0, but the crate must not be published until the release gates are complete and independently reviewed.
+PR #12 completes the planned Phase D–F implementation and release preparation. Two-way account-format interoperability and the MJKC byte contract are now verified by TypeScript-generated fixtures. Dedicated low-level scratch-buffer wipe-observation tests and additional stale-handle/general adversarial account-import cases remain follow-up hardening; they are not represented as completed or as evidence of an independent security audit. Keep the crate unpublished until the final PR head CI passes and the release is independently reviewed.

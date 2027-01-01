@@ -24,6 +24,14 @@
 - No FIPS 140 validation, independent cryptographic audit, X.509 certificate/CSR issuance, CMS/PAdES, or composite signature/KEM combiner is claimed.
 - MJKC private exports are plaintext credentials. Rust bundle-owned buffers and private exports use zeroizing storage; caller-owned copies remain the caller's responsibility.
 
-## Remaining cross-language release gates
+## Cross-language verification
 
-The MJKC v1 public/private wire encodings now have a pinned TypeScript-reference golden vector in `tests/fixtures/ts-mjkc-v1.json`; it verifies the encoder contract with synthetic component octets. Before publishing the crate, complete and verify TypeScript↔Rust account JSON and MJKKEY v1 compatibility fixtures in both directions for accounts containing the new classical and native composite entries. Review final package contents, CI evidence, CLI behavior, and release permissions. The detailed implementation checklist remains in the source repository and is not included in the published crate archive.
+- TypeScript 1.6.0 account JSON and MJKKEY v1 imported in Rust; all fifteen new classical/native-composite profiles were present, and MJKC public bytes plus private-encoding digest matched in [Rust CI run #53134880281](https://github.com/Majikah/majik-key-rs/actions/runs/53134880281).
+- Rust-generated account JSON and MJKKEY v1 imported in TypeScript 1.6.0; MJKC public bytes and private-encoding digest matched in all three interoperability tests in [TypeScript run #53135035799](https://github.com/Majikah/majik-key/actions/runs/53135035799). The reverse-direction test harness was temporary and was not merged into the TypeScript repository.
+- `tests/fixtures/ts-mjkc-v1.json` pins the TypeScript encoder's MJKC v1 layout with synthetic octets; actual generated account fixtures cover the cross-language public/private MJKC encoding path.
+
+## Packaging and remaining hardening
+
+The crate archive file list was checked with `cargo package --list --locked` in [audit run #53136219676](https://github.com/Majikah/majik-key-rs/actions/runs/53136219676). Development-only workflow, upgrade-tracking, contributor/funding, and temporary exporter files are excluded; public security, license, API, CLI, and algorithm-profile documentation remain packaged.
+
+Dedicated low-level scratch-buffer wipe-observation tests and additional stale-handle/general adversarial account-import cases remain follow-up hardening. Their absence is not represented as a completed test or an independent cryptographic audit. This 1.6.0 source is prepared but has not been published to crates.io. The detailed implementation checklist remains in the source repository and is not included in the crate archive.
