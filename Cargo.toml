@@ -61,6 +61,7 @@ p384 = { version = "0.14.0", default-features = false, features = ["arithmetic"]
 p521 = { version = "0.14.1", default-features = false, features = ["arithmetic"] }
 bp256 = { version = "0.14.0", default-features = false, features = ["arithmetic"] }
 bp384 = { version = "0.14.0", default-features = false, features = ["arithmetic"] }
+ed448-goldilocks-plus = { version = "0.18.2", default-features = false, features = ["signing", "kex"] }
 
 # Variable-time big integer operations for the C2SP deterministic RSA profile.
 # Secret bigint storage is explicitly zeroized; RSA remains experimental.
