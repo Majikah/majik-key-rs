@@ -104,7 +104,10 @@ fn phase_b_c_classical_and_composite_keys_roundtrip_through_account_lifecycle() 
     assert!(key.get_private_key(KeyId::Rsa2048).is_err());
 
     key.unlock(PASSPHRASE).unwrap();
-    assert_eq!(key.get_public_key(KeyId::EcdsaP256).unwrap(), initial_public);
+    assert_eq!(
+        key.get_public_key(KeyId::EcdsaP256).unwrap(),
+        initial_public
+    );
 
     let composite_public = key
         .get_public_key(KeyId::CompositeMlDsa65EcdsaP256)
@@ -159,7 +162,10 @@ fn phase_b_c_classical_and_composite_keys_roundtrip_through_account_lifecycle() 
     restored.lock();
     assert!(restored.is_locked());
     for id in additional {
-        assert!(restored.get_private_key(id).is_err(), "{id} must be inaccessible while locked");
+        assert!(
+            restored.get_private_key(id).is_err(),
+            "{id} must be inaccessible while locked"
+        );
     }
 }
 
