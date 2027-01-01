@@ -44,18 +44,23 @@ fn registry_knows_all_type_script_1_6_0_classical_and_composite_ids() {
     assert!(enableable_key_ids().contains(&KeyId::CompositeMlDsa65Ed25519));
     assert!(enableable_key_ids().contains(&KeyId::EcdsaSecp256k1));
     for id in [
-        KeyId::Ed448,
-        KeyId::X448,
         KeyId::EcdsaP256,
         KeyId::EcdsaP384,
         KeyId::EcdsaP521,
+        KeyId::CompositeMlDsa65EcdsaP256,
+    ] {
+        assert!(algorithm(id).implemented, "{id} should be implemented");
+        assert!(enableable_key_ids().contains(&id));
+    }
+    for id in [
+        KeyId::Ed448,
+        KeyId::X448,
         KeyId::EcdsaBrainpoolP256r1,
         KeyId::EcdsaBrainpoolP384r1,
         KeyId::EcdsaBrainpoolP512r1,
         KeyId::Rsa2048,
         KeyId::Rsa3072,
         KeyId::Rsa4096,
-        KeyId::CompositeMlDsa65EcdsaP256,
     ] {
         assert!(
             !algorithm(id).implemented,
@@ -125,7 +130,14 @@ fn native_composite_profiles_do_not_reuse_each_others_component_seeds() {
     let c65 = derive_key(KeyId::CompositeMlDsa65Ed25519, &TEST_SEED).unwrap();
 
     assert_ne!(&c44.secret_key[32..], &c65.secret_key[32..]);
-    assert!(derive_key(KeyId::CompositeMlDsa65EcdsaP256, &TEST_SEED).is_err());
+    let c65p256 = derive_key(KeyId::CompositeMlDsa65EcdsaP256, &TEST_SEED).unwrap();
+    assert_eq!(c65p256.public_key.len(), 2017);
+    assert_eq!(c65p256.secret_key.len(), 64);
+    assert_keypair_imports(
+        KeyId::CompositeMlDsa65EcdsaP256,
+        &c65p256.public_key,
+        &c65p256.secret_key[..],
+    );
 }
 
 #[test]
@@ -152,4 +164,22 @@ fn secp256k1_seeded_keygen_is_deterministic_and_validates_uncompressed_sec1() {
         &first.public_key,
         &first.secret_key[..],
     );
+}
+
+#[test]
+fn nist_ecdsa_profiles_match_c2sp_lengths_and_import_validation() {
+    for (id, public_len, secret_len) in [
+        (KeyId::EcdsaP256, 65, 32),
+        (KeyId::EcdsaP384, 97, 48),
+        (KeyId::EcdsaP521, 133, 66),
+    ] {
+        let first = derive_key(id, &TEST_SEED).unwrap();
+        let second = derive_key(id, &TEST_SEED).unwrap();
+        assert_eq!(first.public_key.len(), public_len, "{id} public length");
+        assert_eq!(first.secret_key.len(), secret_len, "{id} secret length");
+        assert_eq!(first.public_key, second.public_key, "{id} deterministic public");
+        assert_eq!(&first.secret_key[..], &second.secret_key[..], "{id} deterministic secret");
+        assert_eq!(first.public_key[0], 0x04, "{id} public point must be uncompressed");
+        assert_keypair_imports(id, &first.public_key, &first.secret_key[..]);
+    }
 }
