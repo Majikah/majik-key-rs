@@ -232,13 +232,13 @@ fn derive_profile(seed64: &[u8], profile: NistProfile) -> MajikKeyResult<(Vec<u8
             use p384::elliptic_curve::sec1::ToSec1Point;
             let secret = p384::SecretKey::from_slice(&scalar)
                 .map_err(|_| MajikKeyError::crypto("Invalid C2SP P-384 scalar"))?;
-            secret.public_key().to_encoded_point(false).as_bytes().to_vec()
+            secret.public_key().to_sec1_point(false).as_bytes().to_vec()
         }
         KeyId::EcdsaP521 => {
             use p521::elliptic_curve::sec1::ToSec1Point;
             let secret = p521::SecretKey::from_slice(&scalar)
                 .map_err(|_| MajikKeyError::crypto("Invalid C2SP P-521 scalar"))?;
-            secret.public_key().to_encoded_point(false).as_bytes().to_vec()
+            secret.public_key().to_sec1_point(false).as_bytes().to_vec()
         }
         _ => return Err(MajikKeyError::msg("Unsupported C2SP ECDSA profile")),
     };
