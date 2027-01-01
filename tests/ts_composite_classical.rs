@@ -118,6 +118,14 @@ fn secp256k1_seeded_keygen_is_deterministic_and_validates_uncompressed_sec1() {
     assert_eq!(first.public_key.len(), 65);
     assert_eq!(first.public_key[0], 0x04);
     assert_eq!(first.secret_key.len(), 32);
+    assert_eq!(
+        hex::encode(&first.secret_key[..]),
+        "5df0d8ea6c02dd7a65e08c68924f0b7c23d93241a5a2fdac4bca407d5ff239f4"
+    );
+    assert_eq!(
+        hex::encode(&first.public_key),
+        "04c0e51071d47818bcbec0e6661f133a1a67d0e962e69ccf18304c4762e0687aa2216a7a19c8340b880cba58d528647f17795ee3fbca58c2eda9a6f01de546d3e2"
+    );
     assert_eq!(first.public_key, second.public_key);
     assert_eq!(&first.secret_key[..], &second.secret_key[..]);
 
